@@ -1,4 +1,5 @@
 const express = require('express');
+const { publicMessage } = require('../lib/publicError');
 const path = require('path');
 const fs = require('fs');
 const archiver = require('archiver');
@@ -96,7 +97,8 @@ router.get('/export/zip', (req, res) => {
 
   const archive = archiver('zip', { zlib: { level: 6 } });
   archive.on('error', err => {
-    if (!res.headersSent) res.status(500).json({ error: err.message });
+    console.error('[error] mod export failed:', err.stack || err);
+    if (!res.headersSent) res.status(500).json({ error: publicMessage(err) });
   });
   archive.pipe(res);
 
@@ -259,7 +261,8 @@ router.post('/import', importUpload.single('file'), asyncRoute(async (req, res) 
     doImport();
   } catch (err) {
     discard();
-    return res.status(500).json({ error: `Import failed: ${err.message}` });
+    console.error('[error] import failed:', err.stack || err);
+    return res.status(500).json({ error: `Import failed: ${publicMessage(err)}` });
   }
 
   try { refreshCurrentMileage(db, Number(vehicle_id)); } catch (_) { /* non-fatal */ }

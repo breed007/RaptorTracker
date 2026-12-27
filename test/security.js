@@ -310,6 +310,17 @@ with open(out, 'r+b') as f:
     truthy(fs.existsSync(path.join(DATA, 'sessions.db')), 'sessions.db exists');
   });
 
+  await check('errors sent to the browser carry no SQL or file paths', async () => {
+    const { publicMessage } = require('../server/lib/publicError');
+    const sql = Object.assign(new Error('NOT NULL constraint failed: fuel_log.odometer'), { name: 'SqliteError', code: 'SQLITE_CONSTRAINT_NOTNULL' });
+    const file = Object.assign(new Error("ENOENT: no such file or directory, open '/srv/raptortracker/data/uploads/x.jpg'"), { code: 'ENOENT' });
+    const ours = Object.assign(new Error('That file is not a RaptorTracker export.'), { status: 400 });
+    eq(/fuel_log|constraint failed/.test(publicMessage(sql)), false, 'SQL text');
+    truthy(publicMessage(sql).includes('SQLITE_CONSTRAINT_NOTNULL'), 'SQLite code');
+    eq(publicMessage(file).includes('/srv'), false, 'path');
+    eq(publicMessage(ours), 'That file is not a RaptorTracker export.', 'own message');
+  });
+
   await stopServer();
   fs.rmSync(tmp, { recursive: true, force: true });
   if (failures) { console.error(`\n${failures} security check(s) failed.`); process.exit(1); }

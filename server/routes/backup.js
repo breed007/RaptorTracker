@@ -11,6 +11,8 @@ const { getAllSettings, setSetting } = require('../services/settings');
 const offsite = require('../services/offsite');
 const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
 const { asyncRoute } = require('../lib/asyncRoute');
+const { publicMessage } = require('../lib/publicError');
+const { snapshotTokens, mergeTokens } = require('../services/apiTokens');
 
 const router = express.Router();
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
@@ -34,7 +36,8 @@ router.get('/', (req, res) => {
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="raptortracker-backup-${dateStr}.zip"`);
   pipeBackupTo(res).catch((err) => {
-    if (!res.headersSent) res.status(500).json({ error: err.message });
+    console.error('[error] backup download failed:', err.stack || err);
+    if (!res.headersSent) res.status(500).json({ error: publicMessage(err) });
     else res.destroy(err);
   });
 });
@@ -81,7 +84,8 @@ router.post('/run', asyncRoute(async (req, res) => {
     const sent = await offsite.pushBackup(path.join(BACKUP_DIR, result.name));
     res.json({ ok: true, ...result, offsite: sent, backups: listBackups() });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[error] backup failed:', err.stack || err);
+    res.status(500).json({ error: publicMessage(err) });
   }
 }));
 
@@ -190,6 +194,7 @@ router.post('/restore', restoreUpload.single('backup'), asyncRoute(async (req, r
     // 2) Snapshot the CURRENT database first, so a mid-restore crash is always recoverable.
     //    Flush the WAL into the main file, close the handle, then copy it aside.
     try { getDb().pragma('wal_checkpoint(TRUNCATE)'); } catch (_) {}
+    const tokens = snapshotTokens(getDb());
     closeDb();
     try { fs.rmSync(dbSnapshot, { force: true }); } catch (_) {}
     if (fs.existsSync(DB_PATH)) { fs.copyFileSync(DB_PATH, dbSnapshot); hadDb = true; }
@@ -225,7 +230,7 @@ router.post('/restore', restoreUpload.single('backup'), asyncRoute(async (req, r
     cleanup();
     // Re-open immediately so migrations run against the restored DB. A backup
     // whose migrations fail lands in the catch below and is rolled back.
-    getDb();
+    mergeTokens(getDb(), tokens);
     res.json({ ok: true, restoredFiles, snapshot: path.basename(dbSnapshot) });
   } catch (err) {
     try { fs.unlinkSync(tmpDbPath); } catch (_) {}
@@ -234,14 +239,14 @@ router.post('/restore', restoreUpload.single('backup'), asyncRoute(async (req, r
     if (!swapped && !uploadsMoved) {
       // Nothing live was touched; the database may only have been closed.
       try { getDb(); } catch (_) {}
-      return res.status(500).json({ error: `Restore failed: ${err.message}. Nothing was changed.` });
+      return res.status(500).json({ error: `Restore failed: ${publicMessage(err)}. Nothing was changed.` });
     }
     try {
       rollback();
-      res.status(500).json({ error: `Restore failed: ${err.message}. Your previous data was put back.` });
+      res.status(500).json({ error: `Restore failed: ${publicMessage(err)}. Your previous data was put back.` });
     } catch (rbErr) {
       console.error('[error] restore rollback failed:', rbErr.stack || rbErr);
-      res.status(500).json({ error: `Restore failed: ${err.message}, and putting the previous data back also failed. Your previous database is saved as ${path.basename(dbSnapshot)} and your uploads as ${path.basename(uploadsSnapshot)} in the data folder.` });
+      res.status(500).json({ error: `Restore failed: ${publicMessage(err)}, and putting the previous data back also failed. Your previous database is saved as ${path.basename(dbSnapshot)} and your uploads as ${path.basename(uploadsSnapshot)} in the data folder.` });
     }
   }
 

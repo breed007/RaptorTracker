@@ -1,4 +1,5 @@
 const express = require('express');
+const { publicMessage } = require('../lib/publicError');
 const multer = require('multer');
 const router = express.Router();
 const { getDb } = require('../db');
@@ -126,7 +127,8 @@ router.post('/csv', upload.single('file'), (req, res) => {
     });
     run(analysis.rows);
   } catch (err) {
-    return res.status(500).json({ error: `Import failed and was rolled back: ${err.message}`, ...preview });
+    console.error('[error] import failed:', err.stack || err);
+    return res.status(500).json({ error: `Import failed and was rolled back: ${publicMessage(err)}`, ...preview });
   }
 
   // Imported history counts toward the vehicle's mileage like anything else.
@@ -180,7 +182,8 @@ function importFromApp(req, res, text, commit) {
       for (const m of maintenance) insert(INSERTS.maintenance, m);
     })();
   } catch (err) {
-    return res.status(500).json({ error: `Import failed and was rolled back: ${err.message}`, ...preview });
+    console.error('[error] import failed:', err.stack || err);
+    return res.status(500).json({ error: `Import failed and was rolled back: ${publicMessage(err)}`, ...preview });
   }
   try { refreshCurrentMileage(db, vehicleId); } catch (_) { /* non-fatal */ }
   res.json({ committed: true, inserted: preview.validCount, ...preview });

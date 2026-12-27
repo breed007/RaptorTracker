@@ -110,4 +110,36 @@ function touchToken(db, id) {
   db.prepare("UPDATE api_tokens SET last_used_at = datetime('now') WHERE id = ?").run(id);
 }
 
-module.exports = { SCOPES, ensureTable, listTokens, createToken, revokeToken, findActiveToken, touchToken, hashToken };
+// A restore puts back the backup's database, api_tokens included. Tokens are
+// credentials rather than records, so the install's own tokens carry over:
+// read them before the swap, merge them in after. A token revoked in either
+// copy stays revoked (a restore must never bring a revoked token back), tokens
+// made since the backup keep working, and tokens only the backup has (a move
+// to a new machine) are kept.
+function snapshotTokens(db) {
+  try {
+    return db.prepare('SELECT name, token_hash, hint, scopes, created_at, last_used_at, revoked_at FROM api_tokens').all();
+  } catch (_) {
+    return []; // a database from before 1.1 has no tokens
+  }
+}
+
+function mergeTokens(db, rows) {
+  if (!rows.length) return;
+  ensureTable(db);
+  const find = db.prepare('SELECT id, last_used_at, revoked_at FROM api_tokens WHERE token_hash = ?');
+  const update = db.prepare('UPDATE api_tokens SET revoked_at = ?, last_used_at = ? WHERE id = ?');
+  const insert = db.prepare(`INSERT INTO api_tokens (name, token_hash, hint, scopes, created_at, last_used_at, revoked_at)
+    VALUES (@name, @token_hash, @hint, @scopes, @created_at, @last_used_at, @revoked_at)`);
+  const later = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
+  const earlier = (a, b) => (!a ? b : !b ? a : a < b ? a : b);
+  db.transaction(() => {
+    for (const row of rows) {
+      const have = find.get(row.token_hash);
+      if (have) update.run(earlier(have.revoked_at, row.revoked_at), later(have.last_used_at, row.last_used_at), have.id);
+      else insert.run(row);
+    }
+  })();
+}
+
+module.exports = { SCOPES, ensureTable, listTokens, createToken, revokeToken, findActiveToken, touchToken, hashToken, snapshotTokens, mergeTokens };

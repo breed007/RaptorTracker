@@ -1,4 +1,5 @@
 const express = require('express');
+const { publicMessage } = require('../lib/publicError');
 const path = require('path');
 const fs = require('fs');
 const archiver = require('archiver');
@@ -40,7 +41,8 @@ router.get('/:id/export', (req, res) => {
 
   const archive = archiver('zip', { zlib: { level: 6 } });
   archive.on('error', err => {
-    if (!res.headersSent) res.status(500).json({ error: err.message });
+    console.error('[error] vehicle export failed:', err.stack || err);
+    if (!res.headersSent) res.status(500).json({ error: publicMessage(err) });
   });
   archive.pipe(res);
   archive.append(JSON.stringify(result.manifest, null, 2), { name: 'vehicle.json' });
@@ -116,7 +118,8 @@ router.post('/import', importUpload.single('file'), asyncRoute(async (req, res) 
       });
     } catch (err) {
       discard();
-      return res.status(err.status || 500).json({ error: `Import failed: ${err.message}` });
+      if (!err.status || err.status >= 500) console.error('[error] vehicle import failed:', err.stack || err);
+      return res.status(err.status || 500).json({ error: `Import failed: ${publicMessage(err)}` });
     }
   }
 
@@ -241,7 +244,8 @@ router.post('/import', importUpload.single('file'), asyncRoute(async (req, res) 
     })();
   } catch (err) {
     discard();
-    return res.status(500).json({ error: `Import failed: ${err.message}` });
+    console.error('[error] import failed:', err.stack || err);
+    return res.status(500).json({ error: `Import failed: ${publicMessage(err)}` });
   }
 
   res.status(201).json(importResult);

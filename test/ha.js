@@ -339,6 +339,11 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
       eq(dueStatus(iv, null, { today: '2026-02-28' }).status, 'overdue', 'on the day');
     });
 
+    // A backup taken while the push token still works, for the restore check below.
+    const zipRes = await fetch(`${base}/api/backup`, { headers: { Cookie: cookie } });
+    const backupZip = Buffer.from(await zipRes.arrayBuffer());
+    await new Promise(res => setTimeout(res, 300)); // the server cleans up as the response finishes
+
     // --- Revoke and migrations -------------------------------------------
     r = await req('DELETE', `/api/api-tokens/${pushId}`);
     check('revoking a token marks it revoked', () => { eq(r.status, 200, 'status'); eq(r.body.record.active, false, 'active'); });
@@ -353,6 +358,22 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
       require('../server/services/ingest').ensureColumns(db);
       require('../server/services/ingest').ensureColumns(db);
     });
+
+    // --- Tokens across a restore ----------------------------------------
+    r = await req('POST', '/api/api-tokens', { name: 'Made after the backup', scopes: ['status:read'] });
+    const lateToken = r.body.token;
+    const fd = new FormData();
+    fd.append('backup', new Blob([backupZip], { type: 'application/zip' }), 'backup.zip');
+    const rr = await fetch(`${base}/api/backup/restore`, { method: 'POST', body: fd, headers: { Cookie: cookie } });
+    check('restoring a backup from before a revoke succeeds', () => eq(rr.status, 200, 'status'));
+    r = await push({ odometer: 10700 });
+    check('a token revoked after the backup stays revoked after restoring it', () => eq(r.status, 401, 'status'));
+    r = await req('GET', `/api/ha/summary?vehicle=${vid}`, null, { token: lateToken, noCookie: true });
+    check('a token made after the backup keeps working after the restore', () => eq(r.status, 200, 'status'));
+    r = await req('GET', `/api/ha/summary?vehicle=${vid}`, null, { token: readToken, noCookie: true });
+    check('a token in both copies keeps working', () => eq(r.status, 200, 'status'));
+    r = await req('GET', '/api/api-tokens');
+    check('the restored install lists each token once', () => eq(r.body.tokens.length, 3, 'count'));
   } catch (e) {
     failures++;
     results.push(`  ✗ fatal: ${e.stack || e.message}`);
