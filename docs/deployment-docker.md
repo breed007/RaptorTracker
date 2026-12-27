@@ -96,16 +96,30 @@ server {
     server_name raptortracker.example.com;
     client_max_body_size 50M;
 
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    location ~ ^/api/(backup/restore|user-vehicles/import|mods/import)$ {
+        client_max_body_size 2g;
+        proxy_request_buffering off;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 1800s;
+        send_timeout 1800s;
+        proxy_pass http://127.0.0.1:3000;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
+
+The 50 MB limit covers photos and documents. Restores (up to 2 GB) and truck or mod imports (up to
+500 MB) get their own location with a larger limit and a longer timeout, since unpacking a large
+archive on a Raspberry Pi can take several minutes. The app enforces each route's own limit.
 
 Set `TRUST_PROXY=1` (the Compose file's default) so sign-in rate limiting sees each visitor's
 address, and `COOKIE_SECURE=true` once the site is served over HTTPS.

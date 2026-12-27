@@ -589,6 +589,9 @@ server {
     listen 80;
     server_name ${DOMAIN};
 
+    # Photos and documents are resized in the browser; 50 MB is plenty for
+    # them. Restores (up to 2 GB) and truck or mod imports (up to 500 MB) get
+    # their own location below.
     client_max_body_size 50M;
 
     add_header X-Frame-Options        "SAMEORIGIN"                    always;
@@ -596,18 +599,32 @@ server {
     add_header X-XSS-Protection       "1; mode=block"                 always;
     add_header Referrer-Policy        "strict-origin-when-cross-origin" always;
 
+    proxy_http_version  1.1;
+    proxy_set_header    Upgrade            \$http_upgrade;
+    proxy_set_header    Connection         "upgrade";
+    proxy_set_header    Host               \$host;
+    proxy_set_header    X-Real-IP          \$remote_addr;
+    proxy_set_header    X-Forwarded-For    \$proxy_add_x_forwarded_for;
+    proxy_set_header    X-Forwarded-Proto  \$scheme;
+    proxy_cache_bypass  \$http_upgrade;
+    proxy_connect_timeout 75s;
+
+    # Backup restores and archive imports. The app enforces each route's own
+    # limit and checks the session before reading the body, so the upload is
+    # streamed straight through instead of buffered to nginx's temp folder.
+    # Unpacking a large archive on a Raspberry Pi can take several minutes.
+    location ~ ^/api/(backup/restore|user-vehicles/import|mods/import)\$ {
+        client_max_body_size    2g;
+        proxy_request_buffering off;
+        proxy_read_timeout      1800s;
+        proxy_send_timeout      1800s;
+        send_timeout            1800s;
+        proxy_pass              http://127.0.0.1:${APP_PORT};
+    }
+
     location / {
         proxy_pass          http://127.0.0.1:${APP_PORT};
-        proxy_http_version  1.1;
-        proxy_set_header    Upgrade            \$http_upgrade;
-        proxy_set_header    Connection         "upgrade";
-        proxy_set_header    Host               \$host;
-        proxy_set_header    X-Real-IP          \$remote_addr;
-        proxy_set_header    X-Forwarded-For    \$proxy_add_x_forwarded_for;
-        proxy_set_header    X-Forwarded-Proto  \$scheme;
-        proxy_cache_bypass  \$http_upgrade;
         proxy_read_timeout  300s;
-        proxy_connect_timeout 75s;
     }
 }
 NGINX
@@ -654,7 +671,11 @@ configure_apache() {
 <VirtualHost *:80>
     ServerName ${DOMAIN}
 
-    LimitRequestBody 52428800
+    # Restores run up to 2 GB; the app enforces each route's own limit.
+    # 2147483647 is the largest value Apache accepts. Unpacking a large
+    # restore on a Raspberry Pi can take several minutes.
+    LimitRequestBody 2147483647
+    ProxyTimeout 1800
 
     Header always set X-Frame-Options        "SAMEORIGIN"
     Header always set X-Content-Type-Options "nosniff"
