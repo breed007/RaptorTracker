@@ -20,6 +20,7 @@ const rateLimit = require('express-rate-limit');
 const { serveUploads } = require('./server/services/uploads');
 const { SqliteSessionStore } = require('./server/services/sessionStore');
 const { securityHeaders } = require('./server/middleware/securityHeaders');
+const { idempotency } = require('./server/middleware/idempotency');
 const vehiclesRouter = require('./server/routes/vehicles');
 const userVehiclesRouter = require('./server/routes/userVehicles');
 const modsRouter = require('./server/routes/mods');
@@ -142,6 +143,10 @@ app.use('/uploads', requireAuth, serveUploads(UPLOAD_DIR));
 
 // All other API routes require auth
 app.use('/api', requireAuth);
+// Entries queued on a phone without a signal are replayed with an
+// Idempotency-Key, so a second send returns the first answer instead of a
+// duplicate row.
+app.use('/api', idempotency());
 app.use('/api/vehicles', vehiclesRouter);
 app.use('/api/user-vehicles', userVehiclesRouter);
 app.use('/api/mods', modsRouter);

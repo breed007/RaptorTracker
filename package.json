@@ -13,7 +13,7 @@
     "build": "cd client && npm run build",
     "db:init": "node server/db/init.js",
     "test": "node test/smoke.js",
-    "test:api": "node test/api.js",
+    "test:api": "node test/api.js && node test/idempotency.js",
     "test:upgrade": "node test/upgrade.js",
     "test:security": "node test/security.js",
     "test:e2e": "playwright test",
