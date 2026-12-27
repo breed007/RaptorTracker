@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getDb } = require('../db');
+const units = require('../services/units');
 
 const PER_TYPE = 6;
 
@@ -15,6 +16,8 @@ router.get('/', (req, res) => {
   const like = `%${term}%`;
   const results = [];
   const push = (type, rows, map) => rows.forEach(r => results.push({ type, ...map(r) }));
+  // Distances are stored in the owner's unit, so label them with it.
+  const dist = units.LABELS.distance[units.getUnits().distance].short;
 
   push('Mod', db.prepare(`
     SELECT id, part_name, brand, category, status FROM mods
@@ -29,7 +32,7 @@ router.get('/', (req, res) => {
     WHERE user_vehicle_id = ? AND (service_type LIKE ? OR vendor LIKE ? OR notes LIKE ?)
     ORDER BY date_performed DESC LIMIT ${PER_TYPE}
   `).all(vehicle_id, like, like, like),
-    r => ({ title: r.service_type, subtitle: [r.date_performed, r.vendor, r.mileage ? `${r.mileage.toLocaleString()} mi` : null].filter(Boolean).join(' · '), link: '/maintenance' }));
+    r => ({ title: r.service_type, subtitle: [r.date_performed, r.vendor, r.mileage ? `${r.mileage.toLocaleString()} ${dist}` : null].filter(Boolean).join(' · '), link: '/maintenance' }));
 
   push('Wishlist', db.prepare(`
     SELECT part_name, brand, priority FROM wishlist
@@ -57,7 +60,7 @@ router.get('/', (req, res) => {
     WHERE user_vehicle_id = ? AND (station LIKE ? OR notes LIKE ?)
     ORDER BY odometer DESC LIMIT ${PER_TYPE}
   `).all(vehicle_id, like, like),
-    r => ({ title: r.station || 'Fill-up', subtitle: [r.date, r.odometer ? `${r.odometer.toLocaleString()} mi` : null].filter(Boolean).join(' · '), link: '/fuel' }));
+    r => ({ title: r.station || 'Fill-up', subtitle: [r.date, r.odometer ? `${r.odometer.toLocaleString()} ${dist}` : null].filter(Boolean).join(' · '), link: '/fuel' }));
 
   res.json({ results });
 });

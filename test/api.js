@@ -1107,6 +1107,11 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
           eq(service.mileage, 19312.1, 'service mileage in km');
           eq(truck.current_mileage, 19312.1, 'current mileage from the imported service');
         });
+        const found = (await req('GET', `/api/search?vehicle_id=${legacyId}&q=oil`)).body.results.find(x => x.type === 'Service');
+        check('search labels distances in the owner\'s unit', () => {
+          truthy(found, 'service found');
+          truthy(/ km$/.test(found.subtitle) && !/ mi\b/.test(found.subtitle), `subtitle: ${found.subtitle}`);
+        });
         await req('DELETE', `/api/user-vehicles/${legacyId}`);
       }
       await req('PUT', '/api/settings/units', { distance: 'mi' });
