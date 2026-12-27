@@ -4,6 +4,20 @@ All notable changes to RaptorTracker are documented here.
 
 ---
 
+## [v1.1.1] — 2026-12-27
+
+### Fixes
+
+- **Restoring a backup could bring back a revoked API token.** Tokens lived in the restored
+  database, so restoring a backup taken before a revoke made the token work again. A restore now
+  keeps the install's own tokens: one revoked in either copy stays revoked, and tokens made since
+  the backup keep working, so Home Assistant isn't cut off by a restore.
+- Imports, exports, and restores that failed on a database or file error showed the raw message,
+  which could include SQL or a path on the server. They now show the error code, and the full
+  message goes to the server log.
+
+---
+
 ## [v1.1.0] — 2026-12-27
 
 1.1 is about typing less. Home Assistant can keep the odometer current and show what's due, Quick
