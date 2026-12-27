@@ -4,6 +4,98 @@ All notable changes to RaptorTracker are documented here.
 
 ---
 
+## [v1.1.0] — 2026-12-27
+
+1.1 is about typing less. Home Assistant can keep the odometer current and show what's due, Quick
+Add works with no signal, and there are two new themes, Baja Light and Baja Dark. It also fixes a
+set of security and data problems found in a review after 1.0.
+
+### Before you upgrade
+
+- Take a backup first: **Settings → Backups → Back Up Now**. The database migrates forward on the
+  first start, as always.
+- Running the Docker image with no reverse proxy in front? Set `TRUST_PROXY=0` in `.env`. The
+  default stays `1` so installs behind a proxy keep working, but with no proxy it lets a client
+  pick its own address for the sign-in rate limit. 1.1 adds a cap on failed sign-ins across all
+  addresses either way.
+- Behind nginx or Apache (including the config `install.sh` wrote)? Restores and vehicle
+  imports over 50 MB were refused by the proxy. `install.sh --update` doesn't rewrite the proxy
+  config, so add the restore and import block from
+  [docs/deployment-linux.md](docs/deployment-linux.md) to your nginx site (2 GB, a 30-minute
+  timeout, request buffering off), or for Apache set `LimitRequestBody 2147483647` and
+  `ProxyTimeout 1800`. Then reload the proxy. A fresh install gets this automatically.
+
+### Home Assistant
+
+- **Odometer from Home Assistant.** Home Assistant can send a reading from any sensor (FordPass,
+  FordConnect, an OBD dongle) to `POST /api/ingest/odometer`. A reading lower than the last one is
+  ignored, and one reading per truck per day is kept. Manual entries still win.
+- **What's due, as sensors.** `GET /api/ha/summary` returns the next service, miles and days
+  left, overdue and due-soon counts, open recalls, and expiring paperwork.
+- **API tokens** in **Settings → Integrations**. Each token is shown once, can only push readings
+  or read the summary, and is refused on every other route. You never give RaptorTracker a Home
+  Assistant token. Setup and copy-paste YAML are in
+  [docs/home-assistant.md](docs/home-assistant.md).
+
+### Quick Add without a signal
+
+- Fill-ups, odometer readings, and services save on the phone when there's no connection and send
+  themselves when it comes back. A badge shows how many are waiting; each can be retried or
+  discarded. A replay is never saved twice.
+- The app opens from its last good load when the server can't be reached, rather than showing the
+  sign-in page. Opening it offline needs HTTPS.
+- Photos still need a connection.
+
+### Themes
+
+- **Baja Light** and **Baja Dark**: Google Sans type, Ford blue with Raptor orange accents, and
+  rounded, flat surfaces.
+- Every font is now served by your own server. The app no longer contacts Google Fonts. The
+  bundled fonts are under the SIL Open Font License; see `client/public/fonts/OFL.txt`.
+- Charts follow the theme. They used to draw in the previous theme's colors after a switch, and
+  the spend chart was always Ford Racing blue.
+
+### Security
+
+- **The sign-in rate limit could be bypassed on a Docker install with no proxy**, by sending a new
+  `X-Forwarded-For` value with each guess. Failed sign-ins are now also capped across all
+  addresses.
+- Signed-in requests that change data are refused when they come from another site (an `Origin`
+  check on top of the SameSite cookie).
+- Errors from the database reached the browser as 400 responses with SQL text. They are now
+  logged and answered with a plain 500.
+- Release images are published only after the full test suite passes, and prereleases no longer
+  move the `latest` tag.
+
+### Fixes
+
+- Two unit switches at once (a double-click) could convert every distance twice.
+- A restore that failed partway left a half-restored install. It now rolls back.
+- Edits replaced the whole record, so a field left out became blank. Edits now change only the
+  fields sent, and writes for a truck that doesn't exist get a clear error.
+- Vehicle files exported before 1.0 were imported without converting units.
+- **Recall dates were wrong.** NHTSA sends day-first dates, which were read month-first.
+- Reminders: a registration read "Expired" from noon on its last day, mod warranties showed a day
+  early east of UTC, and Jan 31 plus one month landed on Mar 3. Expiring documents now appear in
+  reminders.
+- Storage cleanup could delete a photo uploaded in the last few minutes, before it was attached.
+- Resetting service intervals to Ford's defaults now goes through the trash, so it can be undone.
+- Failed deletes now say so. Most pages used to fail silently.
+- Switching trucks could show the previous truck's data or leave its edit form open.
+- AUX panel: reclaiming a slot updates the counts, the "no AUX panel" card no longer flashes, and
+  factory slots are marked differently from In Transit.
+- Garage spend and search results ignored your currency and distance unit.
+- The window sticker skipped the 4 MB limit on images in PDFs.
+
+### Faster
+
+- Each page loads as its own file. The first download is about 70 kB compressed, down from
+  210 kB, and the charting library loads only on pages with charts.
+- Old app versions no longer pile up in the phone's cache or in `dist/`.
+- Database indexes on every truck lookup, and fewer disk syncs, which matters on an SD card.
+
+---
+
 ## [v1.0.0] — 2026-10-05
 
 1.0 is a promise about your data: every upgrade keeps your records, nothing leaves your server

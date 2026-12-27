@@ -1,6 +1,6 @@
 {
   "name": "raptortracker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "description": "Ford Raptor vehicle modification tracker",
   "main": "server.js",
