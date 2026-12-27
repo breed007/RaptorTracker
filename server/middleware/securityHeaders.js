@@ -3,7 +3,7 @@
  * dependency so every directive here is one we chose and can explain.
  *
  * The Content-Security-Policy matches what the client actually loads: its own
- * bundle, Google Fonts, and images from this origin (plus data:/blob: for
+ * bundle and fonts, and images from this origin (plus data:/blob: for
  * photo previews before upload). The browser never calls a third-party API —
  * NHTSA and GitHub are reached from the server.
  */
@@ -11,8 +11,8 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   // React and the chart library set inline style attributes.
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data: blob:",
   "connect-src 'self'",
   "worker-src 'self'",

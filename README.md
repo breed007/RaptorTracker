@@ -234,7 +234,8 @@ none of them carry your records:
 | Off-box backup copy | After each backup, if you set a destination | The backup file, to the folder, WebDAV server, or bucket you chose |
 
 The release check can be turned off under **Settings → General**, or for the whole install with
-`UPDATE_CHECK=false`. Separately, your browser loads fonts from Google Fonts when it opens the app.
+`UPDATE_CHECK=false`. Your browser loads nothing from other sites: the app's fonts are served by your
+own server.
 
 ---
 
@@ -314,5 +315,9 @@ With Docker, `docker compose down` stops it; add `-v` to delete the data volume 
 ## License
 
 [MIT](LICENSE). Fork it, change it, run it however you want.
+
+The bundled fonts aren't covered by the MIT license. Google Sans and Google Sans Code
+(`client/public/fonts/`, with their `OFL.txt`) and Inter, Barlow Condensed, and Roboto (installed
+from the `@fontsource` npm packages) are under the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 © 2026 [breed007](https://github.com/breed007)
