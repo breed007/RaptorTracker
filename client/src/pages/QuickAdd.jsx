@@ -4,6 +4,8 @@ import { useApp } from '../context/AppContext'
 import { currentUnits } from '../lib/units'
 import { localDate } from '../lib/dates'
 import { shrinkImage, SCAN } from '../lib/shrinkImage'
+import { submit } from '../lib/outbox'
+import PendingEntries from '../components/PendingEntries'
 
 const SERVICE_TYPES = [
   'Oil Change', 'Tire Rotation', 'Air Filter (Engine)', 'Air Filter (Cabin)',
@@ -36,7 +38,7 @@ const DOC_TYPES = [
  * Big targets, minimum fields, stays put so you can log another.
  */
 export default function QuickAdd() {
-  const { selectedVehicleId, selectedVehicle, refreshVehicles } = useApp()
+  const { selectedVehicleId, selectedVehicle, refreshVehicles, offline } = useApp()
   const [tab, setTab] = useState('fuel')
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState(null) // { type, text }
@@ -46,24 +48,25 @@ export default function QuickAdd() {
   const [odo, setOdo] = useState({ date: today(), odometer: '', note: '' })
   const [svc, setSvc] = useState({ service_type: '', date_performed: today(), mileage: '', cost: '', service_provider_type: '', vendor: '' })
 
-  const post = async (url, body, onDone) => {
+  // Through the outbox: sent now if the server answers, otherwise kept on the
+  // phone and sent later. The vehicle is fixed at the moment of saving.
+  const post = async (url, body, label, onDone) => {
     setSaving(true); setMsg(null)
     try {
-      const res = await fetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...body, user_vehicle_id: selectedVehicleId }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setMsg({ type: 'err', text: data.error || 'Could not save.' }); return false }
-      setMsg({ type: 'ok', text: 'Saved.' })
+      const r = await submit({ url, body: { ...body, user_vehicle_id: selectedVehicleId }, vehicleId: selectedVehicleId, label })
+      if (r.error) { setMsg({ type: 'err', text: r.error }); return false }
+      setMsg(r.queued
+        ? { type: 'pending', text: r.needsSignIn ? 'Saved on this phone. Sign in again to sync it.' : 'Saved on this phone, will sync.' }
+        : { type: 'ok', text: 'Saved.' })
       onDone?.()
-      refreshVehicles?.()
+      if (r.ok) refreshVehicles?.()
       return true
     } catch {
-      setMsg({ type: 'err', text: 'Could not save — check your connection.' })
+      setMsg({ type: 'err', text: 'Could not save on this phone either. Try again.' })
       return false
     } finally { setSaving(false) }
   }
+  const dist = () => currentUnits().dist
 
   // ── Capture: photograph a receipt or label now, file it in three taps ──
   const cameraRef = useRef(null)
@@ -147,12 +150,12 @@ export default function QuickAdd() {
       total_cost: fuel.total_cost !== '' ? fuel.total_cost : null,
       station: fuel.station || null,
       full_tank: fuel.full_tank,
-    }, () => setFuel(blankFuel()))
+    }, `Fill-up · ${Number(fuel.odometer).toLocaleString()} ${dist()} · ${fuel.gallons} ${currentUnits().vol} · ${fuel.date}`, () => setFuel(blankFuel()))
   }
 
   const submitOdo = async (e) => {
     e.preventDefault()
-    await post('/api/mileage', odo, () => setOdo({ date: today(), odometer: '', note: '' }))
+    await post('/api/mileage', odo, `Odometer · ${Number(odo.odometer).toLocaleString()} ${dist()} · ${odo.date}`, () => setOdo({ date: today(), odometer: '', note: '' }))
   }
 
   const submitSvc = async (e) => {
@@ -165,7 +168,7 @@ export default function QuickAdd() {
       cost: svc.cost !== '' ? svc.cost : null,
       service_provider_type: svc.service_provider_type || null,
       vendor: svc.vendor || null,
-    }, () => setSvc({ service_type: '', date_performed: today(), mileage: '', cost: '', service_provider_type: '', vendor: '' }))
+    }, `${svc.service_type} · ${svc.date_performed}`, () => setSvc({ service_type: '', date_performed: today(), mileage: '', cost: '', service_provider_type: '', vendor: '' }))
   }
 
   if (!selectedVehicleId) {
@@ -205,13 +208,17 @@ export default function QuickAdd() {
         ))}
       </div>
 
-      {msg && (
-        <div className={`rounded-lg px-4 py-3 text-sm ${msg.type === 'ok'
-          ? 'border border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-400'
-          : 'border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'}`}>
-          {msg.text}
-        </div>
-      )}
+      <div role="status">
+        {msg && (
+          <div className={`rounded-lg px-4 py-3 text-sm ${msg.type === 'ok'
+            ? 'border border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-400'
+            : msg.type === 'pending'
+              ? 'border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+              : 'border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'}`}>
+            {msg.text}
+          </div>
+        )}
+      </div>
 
       {tab === 'fuel' && (
         <form onSubmit={submitFuel} className="card p-4 space-y-3">
@@ -326,6 +333,11 @@ export default function QuickAdd() {
           <p className="text-xs text-raptor-secondary">
             Standing at the counter with a receipt? Snap it now and file it — no need to find the record first.
           </p>
+          {offline && (
+            <p id="quick-add-capture-offline" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+              Photos need a connection. Log the fill-up or service now, and attach the photo when you’re back online.
+            </p>
+          )}
 
           {/* Camera / gallery */}
           {cap.file ? (
@@ -342,8 +354,9 @@ export default function QuickAdd() {
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => cameraRef.current?.click()}
-                className="btn-primary py-4 text-base flex items-center justify-center gap-2">
+              <button type="button" onClick={() => cameraRef.current?.click()} disabled={offline}
+                aria-describedby={offline ? 'quick-add-capture-offline' : undefined}
+                className="btn-primary py-4 text-base flex items-center justify-center gap-2 disabled:opacity-50">
                 <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                     d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
@@ -351,8 +364,9 @@ export default function QuickAdd() {
                 </svg>
                 Take Photo
               </button>
-              <button type="button" onClick={() => galleryRef.current?.click()}
-                className="btn-secondary py-4 text-base">
+              <button type="button" onClick={() => galleryRef.current?.click()} disabled={offline}
+                aria-describedby={offline ? 'quick-add-capture-offline' : undefined}
+                className="btn-secondary py-4 text-base disabled:opacity-50">
                 Choose File
               </button>
             </div>
@@ -417,11 +431,13 @@ export default function QuickAdd() {
             </div>
           )}
 
-          <button type="submit" disabled={saving || !cap.file} className="btn-primary w-full py-3 text-base disabled:opacity-50">
+          <button type="submit" disabled={saving || !cap.file || offline} className="btn-primary w-full py-3 text-base disabled:opacity-50">
             {saving ? 'Filing…' : 'File It'}
           </button>
         </form>
       )}
+
+      <PendingEntries />
 
       <p className="text-xs text-raptor-muted text-center">
         Need more fields? Open the full <Link to="/fuel" className="text-raptor-link underline underline-offset-2 hover:no-underline">Fuel Log</Link> or{' '}

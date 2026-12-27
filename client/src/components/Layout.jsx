@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import Nav from './Nav'
 import CommandPalette from './CommandPalette'
 import Toaster from './Toaster'
+import SyncStatus from './SyncStatus'
 
 // The browser tab title, and what a screen reader announces, per page.
 const TITLES = [
@@ -106,6 +107,7 @@ export default function Layout({ children }) {
         </header>
 
         <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 p-4 lg:p-6 overflow-auto focus:outline-none">
+          <SyncStatus />
           {children}
         </main>
 
