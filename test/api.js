@@ -473,6 +473,21 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
         check(`POST ${url} for a vehicle that doesn't exist is a 404`, () => eq(r.status, 404, `status ${JSON.stringify(r.body)}`));
       }
 
+      // Resetting to Ford's intervals replaces them in one go and keeps the old ones in the trash.
+      await req('POST', '/api/intervals/load-factory', { vehicle_id: vid });
+      const seeded = (await req('GET', `/api/intervals?vehicle_id=${vid}`)).body.intervals.filter(i => i.is_factory);
+      r = await req('POST', '/api/intervals/load-factory', { vehicle_id: vid });
+      const reseeded = (await req('GET', `/api/intervals?vehicle_id=${vid}`)).body.intervals.filter(i => i.is_factory);
+      const binned = (await req('GET', '/api/trash')).body;
+      check('resetting intervals to factory sends the old ones to the trash', () => {
+        eq(r.status, 200, 'status');
+        truthy(seeded.length > 0, 'factory intervals seeded');
+        eq(reseeded.length, seeded.length, 'same number after reset');
+        eq(r.body.trashed, seeded.length, 'old intervals trashed');
+        const list = Array.isArray(binned) ? binned : (binned.items || binned.entries || []);
+        truthy(list.filter(t => t.kind === 'Service interval').length >= seeded.length, 'interval entries in the trash');
+      });
+
       r = await req('PUT', '/api/intervals/987654', { service_type: 'Nothing here' });
       check('editing an interval that does not exist is a 404', () => eq(r.status, 404, 'status'));
 
