@@ -84,6 +84,28 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
       truthy(cookie, 'session cookie');
     });
 
+    // --- Upload error handler ---------------------------------------------
+    {
+      const multer = require('multer');
+      const { uploadErrors, UploadRejected } = require('../server/middleware/uploadErrors');
+      const run = (err) => {
+        const out = { status: null, passed: null };
+        const res = { status(c) { out.status = c; return this; }, json() { return this; } };
+        uploadErrors(err, {}, res, (e) => { out.passed = e; });
+        return out;
+      };
+      check('upload errors the owner can fix are a 400', () => {
+        eq(run(new multer.MulterError('LIMIT_FILE_SIZE')).status, 400, 'multer limit');
+        eq(run(new UploadRejected('Only image files are allowed')).status, 400, 'file type');
+      });
+      check('any other error in an upload router goes to the global handler', () => {
+        const dbErr = Object.assign(new Error('FOREIGN KEY constraint failed'), { code: 'SQLITE_CONSTRAINT_FOREIGNKEY' });
+        const out = run(dbErr);
+        eq(out.status, null, 'answered by the upload handler');
+        eq(out.passed, dbErr, 'error passed on');
+      });
+    }
+
     // --- Fresh install has an empty garage ------------------------------
     r = await req('GET', '/api/user-vehicles');
     check('a fresh install has no vehicles', () => {
@@ -421,6 +443,78 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
         near(back.gallons, before.gallons, 0.001, 'gallons');
         if (before.ppg != null) near(back.ppg, before.ppg, 0.001, 'price per gallon');
       });
+
+      // A double-click: two overlapping switches must convert once, not twice.
+      const [first, second] = await Promise.all([
+        req('PUT', '/api/settings/units', { distance: 'km' }),
+        req('PUT', '/api/settings/units', { distance: 'km' }),
+      ]);
+      check('two overlapping unit switches convert the odometer once', () => {
+        eq(first.status, 200, 'first status'); eq(second.status, 200, 'second status');
+        eq([first.body.converted > 0, second.body.converted > 0].filter(Boolean).length, 1, 'switches that converted');
+        const near = (a, b, tol, w) => { if (Math.abs(a - b) > tol) throw new Error(`${w}: ${a} vs ${b}`); };
+        near(snap().mileage, before.mileage * 1.609344, 0.05, 'odometer in km');
+      });
+      await req('PUT', '/api/settings/units', { distance: 'mi' });
+    }
+
+    // --- Write validation -----------------------------------------------------
+    {
+      const ghost = 987654;
+      const posts = [
+        ['/api/fuel', { user_vehicle_id: ghost, date: '2024-07-01', odometer: 1000, gallons: 10 }],
+        ['/api/maintenance', { user_vehicle_id: ghost, service_type: 'Oil Change', date_performed: '2024-07-01' }],
+        ['/api/mileage', { user_vehicle_id: ghost, date: '2024-07-01', odometer: 1000 }],
+        ['/api/mods', { user_vehicle_id: ghost, part_name: 'Ghost part' }],
+        ['/api/intervals', { user_vehicle_id: ghost, service_type: 'Ghost interval' }],
+      ];
+      for (const [url, body] of posts) {
+        r = await req('POST', url, body);
+        check(`POST ${url} for a vehicle that doesn't exist is a 404`, () => eq(r.status, 404, `status ${JSON.stringify(r.body)}`));
+      }
+
+      // Resetting to Ford's intervals replaces them in one go and keeps the old ones in the trash.
+      await req('POST', '/api/intervals/load-factory', { vehicle_id: vid });
+      const seeded = (await req('GET', `/api/intervals?vehicle_id=${vid}`)).body.intervals.filter(i => i.is_factory);
+      r = await req('POST', '/api/intervals/load-factory', { vehicle_id: vid });
+      const reseeded = (await req('GET', `/api/intervals?vehicle_id=${vid}`)).body.intervals.filter(i => i.is_factory);
+      const binned = (await req('GET', '/api/trash')).body;
+      check('resetting intervals to factory sends the old ones to the trash', () => {
+        eq(r.status, 200, 'status');
+        truthy(seeded.length > 0, 'factory intervals seeded');
+        eq(reseeded.length, seeded.length, 'same number after reset');
+        eq(r.body.trashed, seeded.length, 'old intervals trashed');
+        const list = Array.isArray(binned) ? binned : (binned.items || binned.entries || []);
+        truthy(list.filter(t => t.kind === 'Service interval').length >= seeded.length, 'interval entries in the trash');
+      });
+
+      r = await req('PUT', '/api/intervals/987654', { service_type: 'Nothing here' });
+      check('editing an interval that does not exist is a 404', () => eq(r.status, 404, 'status'));
+
+      const beforeVehicle = (await req('GET', `/api/user-vehicles/${vid}`)).body;
+      r = await req('PUT', `/api/user-vehicles/${vid}`, { color: 'Code Orange' });
+      const afterVehicle = (await req('GET', `/api/user-vehicles/${vid}`)).body;
+      check('a vehicle edit changes only the fields sent', () => {
+        eq(r.status, 200, 'status');
+        eq(afterVehicle.color, 'Code Orange', 'color');
+        eq(afterVehicle.nickname, beforeVehicle.nickname, 'nickname kept');
+        eq(afterVehicle.vin, beforeVehicle.vin, 'vin kept');
+        eq(afterVehicle.mileage_at_purchase, beforeVehicle.mileage_at_purchase, 'purchase mileage kept');
+      });
+
+      r = await req('POST', '/api/fuel', { user_vehicle_id: vid, date: '2024-07-02', odometer: 26400, gallons: 18.5, price_per_gallon: 3.5, full_tank: true });
+      const fillId = r.body.id;
+      r = await req('PUT', `/api/fuel/${fillId}`, { notes: 'Top Tier' });
+      check('a fill-up edit changes only the fields sent', () => {
+        eq(r.status, 200, 'status');
+        eq(r.body.notes, 'Top Tier', 'notes');
+        eq(r.body.odometer, 26400, 'odometer kept');
+        eq(r.body.gallons, 18.5, 'gallons kept');
+        eq(r.body.total_cost, 64.75, 'total kept');
+      });
+      r = await req('PUT', `/api/fuel/${fillId}`, { gallons: 20 });
+      check('changing the volume recomputes the total', () => eq(r.body.total_cost, 70, 'total'));
+      await req('DELETE', `/api/fuel/${fillId}`);
     }
 
     // --- Importing from Fuelly, Drivvo, and Simply Auto ----------------------
@@ -860,10 +954,31 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
         truthy(r.body.trashed.count > 5, `records captured: ${r.body.trashed.count}`);
         truthy(fs.existsSync(path.join(process.env.UPLOAD_DIR, copyPhoto)), 'files kept while in the trash');
       });
+      // Backdated past cleanup's one-day grace, so only the trash protects it.
+      { const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000); fs.utimesSync(path.join(process.env.UPLOAD_DIR, copyPhoto), old, old); }
       r = await req('GET', '/api/storage');
       check("a trashed vehicle's files aren't offered for cleanup", () => {
         truthy(!r.body.orphans.files.some(f => f.name === copyPhoto), 'trashed photo not an orphan');
       });
+
+      {
+        const stale = path.join(process.env.UPLOAD_DIR, 'orphan-stale.jpg');
+        const fresh = path.join(process.env.UPLOAD_DIR, 'orphan-fresh.jpg');
+        fs.writeFileSync(stale, 'old unattached photo');
+        fs.writeFileSync(fresh, 'photo picked but not saved yet');
+        const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+        fs.utimesSync(stale, twoDaysAgo, twoDaysAgo);
+        const listed = (await req('GET', '/api/storage')).body.orphans.files.map(f => f.name);
+        r = await req('POST', '/api/storage/clean');
+        check('storage cleanup removes old orphans but never files from the last day', () => {
+          eq(r.status, 200, 'status');
+          truthy(listed.includes('orphan-stale.jpg') && !listed.includes('orphan-fresh.jpg'), `listed: ${listed}`);
+          eq(fs.existsSync(stale), false, 'old orphan removed');
+          eq(fs.existsSync(fresh), true, 'recent upload kept');
+          truthy(fs.existsSync(path.join(process.env.UPLOAD_DIR, copyPhoto)), 'trashed vehicle photo kept');
+        });
+        fs.rmSync(fresh, { force: true });
+      }
 
       r = await req('POST', `/api/trash/${trashId}/restore`);
       check('restoring brings the vehicle back with every record, under the same id', () => {
@@ -991,6 +1106,8 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
       await zip.finalize(); await done;
       const lfd = new FormData();
       lfd.append('file', new Blob([Buffer.concat(chunks)], { type: 'application/zip' }), 'legacy.zip');
+      // Old exports are in miles; a metric install must convert them.
+      await req('PUT', '/api/settings/units', { distance: 'km' });
       const lr = await fetch(`${base}/api/user-vehicles/import`, { method: 'POST', body: lfd, headers: { Cookie: cookie } });
       const lb = await lr.json();
       check('an export from an earlier version still imports', () => {
@@ -998,7 +1115,21 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
         truthy(lb.vehicleId || lb.vehicle_id || lb.id, 'new vehicle id');
       });
       const legacyId = lb.vehicleId || lb.vehicle_id || lb.id;
-      if (legacyId) await req('DELETE', `/api/user-vehicles/${legacyId}`);
+      if (legacyId) {
+        const service = (await req('GET', `/api/maintenance?vehicle_id=${legacyId}`)).body[0];
+        const truck = (await req('GET', `/api/user-vehicles/${legacyId}`)).body;
+        check('a legacy import converts miles to the install\'s units and sets the odometer', () => {
+          eq(service.mileage, 19312.1, 'service mileage in km');
+          eq(truck.current_mileage, 19312.1, 'current mileage from the imported service');
+        });
+        const found = (await req('GET', `/api/search?vehicle_id=${legacyId}&q=oil`)).body.results.find(x => x.type === 'Service');
+        check('search labels distances in the owner\'s unit', () => {
+          truthy(found, 'service found');
+          truthy(/ km$/.test(found.subtitle) && !/ mi\b/.test(found.subtitle), `subtitle: ${found.subtitle}`);
+        });
+        await req('DELETE', `/api/user-vehicles/${legacyId}`);
+      }
+      await req('PUT', '/api/settings/units', { distance: 'mi' });
     }
 
     // --- Cascade: removing the truck removes its records -------------------
@@ -1047,6 +1178,27 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
     });
     if (!cookie) cookie = saved;
 
+    // --- Cross-site requests -------------------------------------------------
+    async function withOrigin(method, url, origin, body) {
+      const res = await fetch(base + url, {
+        method,
+        headers: { 'Content-Type': 'application/json', Cookie: cookie, ...(origin ? { Origin: origin } : {}) },
+        body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+      });
+      return res.status;
+    }
+    const probe = { enabled: false };
+    let st = await withOrigin('PUT', '/api/settings/updates', 'https://evil.example', probe);
+    check('a signed-in write from another site is refused', () => eq(st, 403, 'status'));
+    st = await withOrigin('PUT', '/api/settings/updates', 'null', probe);
+    check('a signed-in write with an opaque origin is refused', () => eq(st, 403, 'status'));
+    st = await withOrigin('PUT', '/api/settings/updates', base, probe);
+    check('a signed-in write from the app itself is allowed', () => eq(st, 200, 'status'));
+    st = await withOrigin('PUT', '/api/settings/updates', null, probe);
+    check('a write with no Origin header (scripts, curl) is allowed', () => eq(st, 200, 'status'));
+    st = await withOrigin('GET', '/api/settings/updates', 'https://evil.example');
+    check('a cross-site read is not blocked by the origin check', () => eq(st, 200, 'status'));
+
     r = await req('POST', '/api/auth/logout');
     check('logout succeeds', () => eq(r.status, 200, 'status'));
 
@@ -1067,6 +1219,26 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
 
     r = await req('POST', '/api/auth/login', { username: 'testadmin', password: 'correct-horse-battery-staple' });
     check('the lockout applies even to the correct password', () => eq(r.status, 429, 'status'));
+
+    // A forged X-Forwarded-For gets a fresh per-address bucket on every guess
+    // (TRUST_PROXY with no proxy in front). The global backstop still stops it.
+    const spoofLogin = (n, password) => fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `198.51.100.7, 203.0.113.${n}` },
+      body: JSON.stringify({ username: 'testadmin', password }),
+    }).then(res => res.status);
+    let firstGlobal = 0;
+    for (let i = 1; i <= 60 && !firstGlobal; i++) {
+      if ((await spoofLogin(i, `spoofed-${i}`)) === 429) firstGlobal = i;
+    }
+    check('spoofed forwarding addresses still hit the global sign-in cap', () => {
+      if (!firstGlobal) throw new Error('60 failures from 60 forged addresses produced no 429');
+      // The per-address limiter allows 10; an early 429 means the forged
+      // addresses weren't distinct and this test proved nothing.
+      if (firstGlobal <= 10) throw new Error(`limited after only ${firstGlobal} attempts`);
+    });
+    st = await spoofLogin(250, 'correct-horse-battery-staple');
+    check('the global cap applies to the correct password from a new address', () => eq(st, 429, 'status'));
     process.env.RATE_LIMIT_IN_TEST = '';
   } catch (e) {
     failures++;

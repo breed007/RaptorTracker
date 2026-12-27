@@ -4,6 +4,7 @@ const { getDb } = require('../db');
 const { afterWrite } = require('../services/odometer');
 const trash = require('../services/trash');
 const { toInt } = require('../lib/parse');
+const { ensureVehicle } = require('../lib/writes');
 
 // GET /api/mileage?vehicle_id=X — manual odometer readings, newest first
 router.get('/', (req, res) => {
@@ -25,6 +26,7 @@ router.post('/', (req, res) => {
   if (odo === null || odo <= 0) return res.status(400).json({ error: 'odometer must be a positive number' });
 
   const db = getDb();
+  if (!ensureVehicle(db, user_vehicle_id, res)) return;
   const r = db.prepare(
     'INSERT INTO mileage_log (user_vehicle_id, date, odometer, note) VALUES (?, ?, ?, ?)'
   ).run(user_vehicle_id, date, odo, note || '');

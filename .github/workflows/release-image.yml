@@ -2,7 +2,8 @@ name: Release image
 
 # Publishes a multi-arch image (amd64 + arm64) to GitHub Container Registry
 # for every version tag, so Docker and Raspberry Pi users can pull instead of
-# building on the device.
+# building on the device. The full CI suite runs first; a tag whose tests
+# fail publishes nothing.
 
 on:
   push:
@@ -10,11 +11,17 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: ci
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v5
 
@@ -35,7 +42,9 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            # A prerelease (v1.1.0-rc.1) gets its own tag only, never
+            # latest; metadata-action already skips major.minor for it.
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
       - uses: docker/build-push-action@v6
         with:

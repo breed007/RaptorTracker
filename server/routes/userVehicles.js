@@ -9,6 +9,9 @@ const { jsonList, jsonObject } = require('../lib/json');
 const { detachUpload } = require('../services/uploads');
 const { refreshCurrentMileage } = require('../services/odometer');
 const { effectiveLayout, MIN_AMPS, MAX_AMPS } = require('../services/auxLayout');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { partialUpdate, asText } = require('../lib/writes');
+const { toInt, toNum } = require('../lib/parse');
 const router = express.Router();
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
@@ -31,7 +34,7 @@ const vehiclePhotoUpload = multer({
     const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.heic'];
     const ext = path.extname(file.originalname).toLowerCase();
     if (allowed.includes(ext)) return cb(null, true);
-    cb(new Error('Only image files are allowed (JPEG, PNG, WEBP, TIFF, HEIC)'), false);
+    cb(new UploadRejected('Only image files are allowed (JPEG, PNG, WEBP, TIFF, HEIC)'), false);
   },
   limits: { fileSize: 20 * 1024 * 1024 }
 });
@@ -50,7 +53,7 @@ const stickerUpload = multer({
     const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.pdf'];
     const ext = path.extname(file.originalname).toLowerCase();
     if (allowed.includes(ext)) return cb(null, true);
-    cb(new Error('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), false);
+    cb(new UploadRejected('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), false);
   },
   limits: { fileSize: 50 * 1024 * 1024 }
 });
@@ -135,36 +138,25 @@ router.get('/:id', (req, res) => {
   });
 });
 
+// PUT /api/user-vehicles/:id — only the fields sent change; an empty value clears one.
+const raw = (v) => v;
+const VEHICLE_FIELDS = {
+  nickname: raw, color: raw, vin: raw, purchase_date: raw, package_options: raw, notes: raw,
+  mileage_at_purchase: toInt, purchase_price: toNum,
+  seller_name: asText, seller_contact: asText,
+  service_dealership: asText, service_dealership_contact: asText,
+  registration_expiry: asText, inspection_expiry: asText,
+  insurance_provider: asText, insurance_policy: asText, insurance_phone: asText, insurance_expiry: asText,
+};
 router.put('/:id', (req, res) => {
   const db = getDb();
-  const {
-    nickname, color, vin, purchase_date, mileage_at_purchase,
-    package_options, notes,
-    purchase_price, seller_name, seller_contact,
-    service_dealership, service_dealership_contact,
-    registration_expiry, inspection_expiry,
-    insurance_provider, insurance_policy, insurance_phone, insurance_expiry
-  } = req.body;
   const existing = db.prepare('SELECT id FROM user_vehicles WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Not found' });
-  db.prepare(`
-    UPDATE user_vehicles SET
-      nickname=?, color=?, vin=?, purchase_date=?,
-      mileage_at_purchase=?, package_options=?, notes=?,
-      purchase_price=?, seller_name=?, seller_contact=?,
-      service_dealership=?, service_dealership_contact=?,
-      registration_expiry=?, inspection_expiry=?,
-      insurance_provider=?, insurance_policy=?, insurance_phone=?, insurance_expiry=?
-    WHERE id=?
-  `).run(
-    nickname, color, vin, purchase_date, mileage_at_purchase, package_options, notes,
-    purchase_price != null ? parseFloat(purchase_price) : null,
-    seller_name || null, seller_contact || null,
-    service_dealership || null, service_dealership_contact || null,
-    registration_expiry || null, inspection_expiry || null,
-    insurance_provider || null, insurance_policy || null, insurance_phone || null, insurance_expiry || null,
-    req.params.id
-  );
+  if (req.body && req.body.nickname !== undefined && !String(req.body.nickname || '').trim()) {
+    return res.status(400).json({ error: 'nickname cannot be empty' });
+  }
+  const { set, values } = partialUpdate(req.body || {}, VEHICLE_FIELDS);
+  if (set) db.prepare(`UPDATE user_vehicles SET ${set} WHERE id = ?`).run(...values, req.params.id);
   // Purchase mileage is a reading too.
   refreshCurrentMileage(db, req.params.id);
   res.json({ ok: true });
@@ -367,11 +359,6 @@ router.put('/:id/financing', (req, res) => {
   res.json(db.prepare('SELECT * FROM user_vehicles WHERE id = ?').get(req.params.id));
 });
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

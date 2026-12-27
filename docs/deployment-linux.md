@@ -124,21 +124,36 @@ server {
     listen 80;
     server_name your-domain.com;  # or your server IP
 
-    # Increase upload size for photos
+    # Photos and documents
     client_max_body_size 50M;
+
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection 'upgrade';
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_cache_bypass $http_upgrade;
+
+    location ~ ^/api/(backup/restore|user-vehicles/import|mods/import)$ {
+        client_max_body_size 2g;
+        proxy_request_buffering off;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 1800s;
+        send_timeout 1800s;
+        proxy_pass http://localhost:3000;
+    }
 
     location / {
         proxy_pass http://localhost:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_cache_bypass $http_upgrade;
     }
 }
 ```
+
+The 50 MB limit covers photos and documents. Restores (up to 2 GB) and truck or mod imports (up to
+500 MB) get their own location with a larger limit and a longer timeout, since unpacking a large
+archive on a Raspberry Pi can take several minutes. The app enforces each route's own limit.
 
 Enable and reload:
 ```bash
@@ -161,8 +176,10 @@ Create `/etc/apache2/sites-available/raptortracker.conf`:
 <VirtualHost *:80>
     ServerName your-domain.com
 
-    # Increase upload size for photos (50MB)
-    LimitRequestBody 52428800
+    # Restores run up to 2 GB (the largest value Apache accepts); the app
+    # enforces each route's own limit. Large restores take a while on a Pi.
+    LimitRequestBody 2147483647
+    ProxyTimeout 1800
 
     ProxyPreserveHost On
     ProxyPass / http://localhost:3000/

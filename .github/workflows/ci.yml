@@ -3,9 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
     branches: [main]
+  # Version tags run this suite from release-image.yml, before the image is
+  # published, rather than as a separate run that nothing waits for.
+  workflow_call:
 
 # Several pushes in a row should produce one verdict, not one per commit.
 # A newer push cancels the run still churning on the older one.

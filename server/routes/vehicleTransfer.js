@@ -11,6 +11,11 @@ const { getDb } = require('../db');
 const { exportVehicle, importVehicle, isFormat3 } = require('../services/vehicleTransfer');
 const { localDate } = require('../lib/dates');
 const APP_VERSION = require('../../package.json').version;
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { asyncRoute } = require('../lib/asyncRoute');
+const units = require('../services/units');
+const { refreshCurrentMileage } = require('../services/odometer');
+const { toInt, toNum } = require('../lib/parse');
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
 const router = express.Router();
@@ -56,12 +61,12 @@ const importUpload = multer({
   }),
   fileFilter: (req, file, cb) => {
     if (path.extname(file.originalname).toLowerCase() === '.zip') return cb(null, true);
-    cb(new Error('Only .zip files are accepted'), false);
+    cb(new UploadRejected('Only .zip files are accepted'), false);
   },
   limits: { fileSize: 500 * 1024 * 1024 },
 });
 
-router.post('/import', importUpload.single('file'), async (req, res) => {
+router.post('/import', importUpload.single('file'), asyncRoute(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
   const db = getDb();
@@ -134,6 +139,11 @@ router.post('/import', importUpload.single('file'), async (req, res) => {
   }
 
   const writeImage = (zipPath) => imageMap[zipPath] || null;
+  // Format 1 and 2 exports predate unit settings, so they are in US units
+  // unless they say otherwise. Convert to this install's units, as format 3 does.
+  const fromUnits = units.unitsOf(payload.units);
+  const toUnits = units.getUnits();
+  const inUnits = (table, row) => units.convertRow(table, row, fromUnits, toUnits);
 
   let importResult;
   try {
@@ -168,7 +178,7 @@ router.post('/import', importUpload.single('file'), async (req, res) => {
         v.color || null,
         v.vin || null,
         v.purchase_date || null,
-        v.mileage_at_purchase || null,
+        inUnits('user_vehicles', { mileage_at_purchase: toInt(v.mileage_at_purchase) || null }).mileage_at_purchase,
         v.package_options || null,
         v.notes || null,
         v.purchase_price != null ? parseFloat(v.purchase_price) : null,
@@ -200,7 +210,7 @@ router.post('/import', importUpload.single('file'), async (req, res) => {
           mod.category || 'Other', mod.status || 'Researching',
           mod.purchase_date || null, mod.install_date || null,
           mod.cost != null ? parseFloat(mod.cost) : null,
-          mod.mileage_at_install ? parseInt(mod.mileage_at_install) : null,
+          inUnits('mods', { mileage_at_install: toInt(mod.mileage_at_install) || null }).mileage_at_install,
           mod.aux_switch ? parseInt(mod.aux_switch) : null, mod.aux_label || null,
           mod.install_notes || null, mod.wiring_notes || null,
           JSON.stringify(newPhotos)
@@ -218,13 +228,15 @@ router.post('/import', importUpload.single('file'), async (req, res) => {
         if (!m.service_type || !m.date_performed) continue;
         insertMaint.run(
           newVehicleId, m.service_type, m.date_performed,
-          m.mileage ? parseInt(m.mileage) : null,
-          m.cost != null ? parseFloat(m.cost) : null,
+          inUnits('maintenance_log', { mileage: toInt(m.mileage) || null }).mileage,
+          toNum(m.cost),
           m.vendor || null, m.notes || null
         );
         maintImported++;
       }
 
+      // Purchase and service mileage are readings; set the current mileage from them.
+      refreshCurrentMileage(db, newVehicleId);
       return { vehicleId: newVehicleId, nickname: v.nickname, modsImported, modsSkipped, maintImported };
     })();
   } catch (err) {
@@ -233,13 +245,8 @@ router.post('/import', importUpload.single('file'), async (req, res) => {
   }
 
   res.status(201).json(importResult);
-});
+}));
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

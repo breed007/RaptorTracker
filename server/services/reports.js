@@ -112,7 +112,9 @@ function stickerPage(doc, uv) {
   if (!fs.existsSync(file)) return;
   doc.addPage(); doc.y = pdf.MARGIN;
   pdf.section(doc, 'Window sticker');
-  if (isImage(uv.window_sticker)) {
+  if (isImage(uv.window_sticker) && fs.statSync(file).size > pdf.MAX_PDF_IMAGE_BYTES) {
+    pdf.paragraph(doc, 'The window sticker image is over 4 MB, too large to include here. It is kept with the vehicle in RaptorTracker.', { color: pdf.COLOR.muted });
+  } else if (isImage(uv.window_sticker)) {
     try { doc.image(file, pdf.MARGIN, doc.y, { fit: [doc.page.width - pdf.MARGIN * 2, doc.page.height - doc.y - 80], align: 'center' }); }
     catch (_) { pdf.paragraph(doc, 'The window sticker image could not be read.'); }
   } else {

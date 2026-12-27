@@ -8,6 +8,8 @@ const { jsonList } = require('../lib/json');
 const { detachUpload } = require('../services/uploads');
 const { afterWrite } = require('../services/odometer');
 const trash = require('../services/trash');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { ensureVehicle } = require('../lib/writes');
 const router = express.Router();
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
@@ -21,7 +23,7 @@ const receiptUpload = multer({
   fileFilter: (req, file, cb) => {
     const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.pdf'];
     const ok = allowed.includes(path.extname(file.originalname).toLowerCase());
-    cb(ok ? null : new Error('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), ok);
+    cb(ok ? null : new UploadRejected('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), ok);
   },
   limits: { fileSize: 20 * 1024 * 1024 },
 });
@@ -79,6 +81,7 @@ router.post('/', (req, res) => {
   if (!user_vehicle_id || !part_name) {
     return res.status(400).json({ error: 'user_vehicle_id and part_name are required' });
   }
+  if (!ensureVehicle(db, user_vehicle_id, res)) return;
 
   // Prefer aux_switches array; fall back to legacy single-switch fields
   const switches = Array.isArray(aux_switches) && aux_switches.length > 0
@@ -200,11 +203,6 @@ router.delete('/:id/attachments/:filename', (req, res) => {
   res.json({ attachments: updated });
 });
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

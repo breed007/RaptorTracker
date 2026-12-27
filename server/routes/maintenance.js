@@ -9,6 +9,8 @@ const { afterWrite } = require('../services/odometer');
 const trash = require('../services/trash');
 const { toNum, toInt } = require('../lib/parse');
 const { detachUpload } = require('../services/uploads');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { ensureVehicle } = require('../lib/writes');
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
 const router = express.Router();
@@ -27,7 +29,7 @@ const attachmentUpload = multer({
     const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.pdf'];
     const ext = path.extname(file.originalname).toLowerCase();
     if (allowed.includes(ext)) return cb(null, true);
-    cb(new Error('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), false);
+    cb(new UploadRejected('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), false);
   },
   limits: { fileSize: 20 * 1024 * 1024 },
 });
@@ -52,6 +54,7 @@ router.post('/', (req, res) => {
   if (!user_vehicle_id || !service_type || !date_performed) {
     return res.status(400).json({ error: 'user_vehicle_id, service_type, and date_performed are required' });
   }
+  if (!ensureVehicle(db, user_vehicle_id, res)) return;
   const provider = ['dealership', 'independent', 'owner'].includes(service_provider_type) ? service_provider_type : null;
   const result = db.prepare(`
     INSERT INTO maintenance_log (user_vehicle_id, service_type, date_performed, mileage, cost, vendor, notes, service_provider_type, attachments)
@@ -123,11 +126,6 @@ router.delete('/:id/attachments/:filename', (req, res) => {
   res.json({ attachments: updated });
 });
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

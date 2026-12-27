@@ -7,7 +7,10 @@ const NHTSA_LOOKUP = 'https://www.nhtsa.gov/recalls'
 
 const fmtDate = (d) => {
   if (!d) return null
-  const dt = new Date(d)
+  // The server sends YYYY-MM-DD. new Date() would read that as UTC midnight
+  // and show the previous day west of UTC, so build a local date instead.
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d)
+  const dt = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(d)
   return Number.isNaN(dt.getTime()) ? null : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 

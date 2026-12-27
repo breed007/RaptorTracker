@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../db');
 const { jsonList } = require('../lib/json');
+const { asyncRoute } = require('../lib/asyncRoute');
 
 // NHTSA recalls are cataloged by base model (e.g. "F-150"), not the Raptor
 // trim, so map our stored model names down to what NHTSA expects.
@@ -29,6 +30,21 @@ function humanizeComponent(component) {
   return { title: titles.join(', '), area };
 }
 
+// NHTSA sends ReportReceivedDate day first: campaign 21V986000 arrives as
+// "16/12/2021". A browser reads that month first, so it showed the wrong date
+// or none. Send ISO (YYYY-MM-DD) instead; null for anything unrecognizable.
+function nhtsaDate(raw) {
+  const s = String(raw || '').trim();
+  let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  let y, mo, d;
+  if (m) [, d, mo, y] = m.map(Number);
+  else if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s))) [, y, mo, d] = m.map(Number);
+  else return null;
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 // Simple in-memory cache: key `make|model|year` -> { at, data }
 const cache = new Map();
 const TTL_MS = 12 * 60 * 60 * 1000; // 12h
@@ -52,7 +68,7 @@ async function fetchRecalls(make, model, year) {
       summary: r.Summary,
       consequence: r.Consequence,
       remedy: r.Remedy,
-      reportDate: r.ReportReceivedDate || null,
+      reportDate: nhtsaDate(r.ReportReceivedDate),
     }));
     cache.set(key, { at: Date.now(), data });
     return data;
@@ -62,7 +78,7 @@ async function fetchRecalls(make, model, year) {
 }
 
 // GET /api/recalls?vehicle_id=X
-router.get('/', async (req, res) => {
+router.get('/', asyncRoute(async (req, res) => {
   const { vehicle_id } = req.query;
   if (!vehicle_id) return res.status(400).json({ error: 'vehicle_id required' });
 
@@ -111,7 +127,7 @@ router.get('/', async (req, res) => {
   } catch (err) {
     res.json({ ...base, recalls: [], counts: { review: 0, applies: 0, fixed: 0, not_applicable: 0 }, activeCount: 0, dismissedCount: 0, error: `Recall lookup failed: ${err.message}` });
   }
-});
+}));
 
 // PUT /api/recalls/state — triage one recall for this truck:
 //   'applies'        confirmed by VIN check; urgent until it's logged as fixed
@@ -163,3 +179,4 @@ router.put('/dismiss', (req, res) => {
 
 module.exports = router;
 module.exports.humanizeComponent = humanizeComponent;
+module.exports.nhtsaDate = nhtsaDate;

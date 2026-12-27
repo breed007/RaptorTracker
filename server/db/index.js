@@ -10,6 +10,9 @@ function getDb() {
   if (!_db) {
     _db = new Database(DB_PATH);
     _db.pragma('journal_mode = WAL');
+    // With WAL, NORMAL can only lose the last few commits on a power cut, never
+    // corrupt the file, and it skips an fsync per commit: fewer SD-card writes.
+    _db.pragma('synchronous = NORMAL');
     _db.pragma('foreign_keys = ON');
     runMigrations(_db);
   }
@@ -335,6 +338,21 @@ function runMigrations(db) {
   require('../services/sampleTruck').ensureColumn(db);
 
   carryOverTypedMileage(db);
+  indexForeignKeys(db);
+}
+
+// SQLite doesn't index foreign key columns on its own, so every per-vehicle
+// list (and every cascade on delete) scanned the whole table. Index each
+// foreign key column, including on tables added later. IF NOT EXISTS makes
+// this a no-op once the indexes are there.
+function indexForeignKeys(db) {
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
+  for (const { name } of tables) {
+    const cols = new Set(db.prepare(`PRAGMA foreign_key_list("${name}")`).all().map(fk => fk.from));
+    for (const col of cols) {
+      db.exec(`CREATE INDEX IF NOT EXISTS "idx_${name}_${col}" ON "${name}" ("${col}")`);
+    }
+  }
 }
 
 // From 1.0, a vehicle's mileage is the highest odometer reading across its

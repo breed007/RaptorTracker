@@ -8,6 +8,7 @@ const trash = require('../services/trash');
 const { jsonList } = require('../lib/json');
 const { checkReading, refreshCurrentMileage } = require('../services/odometer');
 const { detachUpload } = require('../services/uploads');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
 
 const router = express.Router();
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
@@ -22,7 +23,7 @@ const photoUpload = multer({
   }),
   fileFilter: (req, file, cb) => {
     const ok = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.heic'].includes(path.extname(file.originalname).toLowerCase());
-    cb(ok ? null : new Error('Only image files are allowed'), ok);
+    cb(ok ? null : new UploadRejected('Only image files are allowed'), ok);
   },
   limits: { fileSize: 20 * 1024 * 1024 },
 });
@@ -174,11 +175,6 @@ router.delete('/:id/photos/:filename', (req, res) => {
   res.json({ photos: updated });
 });
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

@@ -71,6 +71,22 @@ try {
 
   // 5) A fresh install must start with an EMPTY garage — the first-run flow
   //    depends on it (we deliberately don't seed a sample vehicle any more).
+  check('every foreign key column is indexed, and the WAL database syncs at NORMAL', () => {
+    const indexed = new Set();
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map(t => t.name);
+    for (const t of tables) {
+      for (const ix of db.prepare(`PRAGMA index_list("${t}")`).all()) {
+        const first = db.prepare(`PRAGMA index_info("${ix.name}")`).all()[0];
+        if (first) indexed.add(`${t}.${first.name}`);
+      }
+    }
+    const missing = tables.flatMap(t => db.prepare(`PRAGMA foreign_key_list("${t}")`).all().map(fk => `${t}.${fk.from}`))
+      .filter(k => !indexed.has(k));
+    if (missing.length) throw new Error(`no index on ${missing.join(', ')}`);
+    if (!indexed.has('mods.user_vehicle_id')) throw new Error('mods.user_vehicle_id not indexed');
+    if (db.pragma('synchronous', { simple: true }) !== 1) throw new Error('synchronous is not NORMAL');
+  });
+
   check('fresh install has no user vehicles', () => {
     const n = db.prepare('SELECT COUNT(*) AS c FROM user_vehicles').get().c;
     if (n !== 0) throw new Error(`expected 0 user_vehicles on a fresh install, found ${n}`);
@@ -118,6 +134,25 @@ try {
     if (amps({ model_year: 2012 }) !== '30/30/15/10') throw new Error(`2012: ${amps({ model_year: 2012 })}`);
     if (amps({ model_year: 2010 }) !== '30/30/10/15') throw new Error(`2010: ${amps({ model_year: 2010 })}`);
     if (amps({ model_year: 2012, aux_fuse_overrides: '{"4":20}' }) !== '30/30/15/20') throw new Error('override not applied');
+  });
+
+  check('NHTSA report dates (day first) become ISO dates', () => {
+    const { nhtsaDate } = require('../server/routes/recalls');
+    const cases = [
+      ['16/12/2021', '2021-12-16'], // campaign 21V986000
+      ['03/04/2020', '2020-04-03'],
+      ['1/2/2023', '2023-02-01'],
+      ['2022-07-09', '2022-07-09'],
+      ['2022-07-09T00:00:00', '2022-07-09'],
+      ['31/02/2021', null],
+      ['12/31/2021', null],
+      ['', null],
+      [undefined, null],
+    ];
+    for (const [raw, want] of cases) {
+      const got = nhtsaDate(raw);
+      if (got !== want) throw new Error(`${JSON.stringify(raw)} -> ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+    }
   });
 
   check('NHTSA component names read as titles', () => {

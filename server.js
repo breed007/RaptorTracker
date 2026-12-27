@@ -21,6 +21,7 @@ const { serveUploads } = require('./server/services/uploads');
 const { SqliteSessionStore } = require('./server/services/sessionStore');
 const { securityHeaders } = require('./server/middleware/securityHeaders');
 const { idempotency } = require('./server/middleware/idempotency');
+const { originCheck } = require('./server/middleware/originCheck');
 const vehiclesRouter = require('./server/routes/vehicles');
 const userVehiclesRouter = require('./server/routes/userVehicles');
 const modsRouter = require('./server/routes/mods');
@@ -91,6 +92,7 @@ app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY)
 
 app.disable('x-powered-by');
 app.use(securityHeaders({ https: process.env.COOKIE_SECURE === 'true' }));
+app.use(originCheck());
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
@@ -122,6 +124,32 @@ const loginLimiter = rateLimit({
   message: { error: 'Too many sign-in attempts. Try again in 15 minutes.' },
 });
 
+// The limiter above is keyed on the visitor's address, which comes from
+// X-Forwarded-For when TRUST_PROXY is set. With no proxy in front (a plain
+// Docker install), anyone can forge that header and get a fresh bucket per
+// guess. This backstop counts failures from every address together, so a
+// forged header buys at most 50 guesses an hour. It can lock the owner out
+// for the rest of the hour during an attack, which beats a guessed password.
+const GLOBAL_LOGIN_FAILURES = 50;
+let lastGlobalLockoutLog = 0;
+const globalLoginLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: GLOBAL_LOGIN_FAILURES,
+  keyGenerator: () => 'all-addresses',
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  skip: () => process.env.NODE_ENV === 'test' && process.env.RATE_LIMIT_IN_TEST !== 'true',
+  handler: (req, res, next, options) => {
+    // Once per window, not once per refused attempt.
+    if (Date.now() - lastGlobalLockoutLog > options.windowMs) {
+      lastGlobalLockoutLog = Date.now();
+      console.warn(`[security] ${GLOBAL_LOGIN_FAILURES} failed sign-ins within an hour from all addresses; sign-in is paused until the window resets`);
+    }
+    res.status(options.statusCode).json({ error: 'Too many failed sign-in attempts. Sign-in is paused for up to an hour.' });
+  },
+});
+
 // Liveness for Docker HEALTHCHECK and uptime monitors. Unauthenticated, so it
 // reports only what the login page already shows: that the app is up and its
 // version. A database that can't answer a trivial query fails the check.
@@ -141,7 +169,7 @@ app.use(tokenGate);
 app.use('/api', haRouter);
 
 // Auth endpoints (no requireAuth guard)
-app.post('/api/auth/login', loginLimiter, login);
+app.post('/api/auth/login', loginLimiter, globalLoginLimiter, login);
 app.post('/api/auth/logout', logout);
 app.get('/api/auth/me', me);
 app.post('/api/auth/password', requireAuth, changePassword);

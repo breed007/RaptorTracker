@@ -9,6 +9,8 @@ const { getDb, closeDb, DB_PATH, DATA_DIR } = require('../db');
 const { pipeBackupTo, listBackups, runScheduledBackup, BACKUP_DIR } = require('../services/backupArchive');
 const { getAllSettings, setSetting } = require('../services/settings');
 const offsite = require('../services/offsite');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { asyncRoute } = require('../lib/asyncRoute');
 
 const router = express.Router();
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
@@ -21,7 +23,7 @@ const restoreUpload = multer({
   }),
   fileFilter: (req, file, cb) => {
     const ok = file.originalname.toLowerCase().endsWith('.zip');
-    cb(ok ? null : new Error('Backup must be a .zip file'), ok);
+    cb(ok ? null : new UploadRejected('Backup must be a .zip file'), ok);
   },
   limits: { fileSize: 2 * 1024 * 1024 * 1024 }, // 2 GB
 });
@@ -72,7 +74,7 @@ router.put('/settings', (req, res) => {
 });
 
 // POST /api/backup/run — take a scheduled-style backup right now
-router.post('/run', async (req, res) => {
+router.post('/run', asyncRoute(async (req, res) => {
   try {
     const keep = parseInt(getAllSettings().backup_keep || '7', 10);
     const result = await runScheduledBackup(keep);
@@ -81,7 +83,7 @@ router.post('/run', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
+}));
 
 // ── Off-box copies ───────────────────────────────────────────────────────────
 
@@ -99,16 +101,16 @@ router.put('/offsite', (req, res) => {
 });
 
 // POST /api/backup/offsite/test — write and delete a small file at the destination.
-router.post('/offsite/test', async (req, res) => {
+router.post('/offsite/test', asyncRoute(async (req, res) => {
   try {
     res.json(await offsite.testConnection());
   } catch (err) {
     res.status(400).json({ error: err.name === 'TimeoutError' ? 'The destination did not answer in time.' : err.message });
   }
-});
+}));
 
 // POST /api/backup/offsite/push — send the newest stored backup now (taking one if there are none).
-router.post('/offsite/push', async (req, res) => {
+router.post('/offsite/push', asyncRoute(async (req, res) => {
   let newest = listBackups()[0];
   if (!newest) {
     const keep = parseInt(getAllSettings().backup_keep || '7', 10);
@@ -116,7 +118,7 @@ router.post('/offsite/push', async (req, res) => {
   }
   const result = await offsite.pushBackup(path.join(BACKUP_DIR, newest.name));
   res.status(result.ok ? 200 : 502).json({ ...result, status: offsite.publicConfig() });
-});
+}));
 
 // GET /api/backup/file/:name — download a stored backup
 router.get('/file/:name', (req, res) => {
@@ -137,7 +139,7 @@ router.delete('/file/:name', (req, res) => {
 });
 
 // POST /api/restore — replace the database and uploads from a backup ZIP
-router.post('/restore', restoreUpload.single('backup'), async (req, res) => {
+router.post('/restore', restoreUpload.single('backup'), asyncRoute(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No backup file uploaded' });
 
   const uploadedZipPath = req.file.path;
@@ -145,9 +147,19 @@ router.post('/restore', restoreUpload.single('backup'), async (req, res) => {
   const dbSnapshot = `${DB_PATH}.pre-restore`;
   const uploadsSnapshot = `${UPLOAD_DIR}.pre-restore`;
   let zip = null;
+  let hadDb = false, swapped = false, uploadsMoved = false;
   const cleanup = () => {
     if (zip) zip.close();
     try { fs.unlinkSync(uploadedZipPath); } catch (_) {}
+    // Opening the candidate to validate it can leave -wal/-shm beside it.
+    for (const suffix of ['-wal', '-shm']) {
+      try { fs.unlinkSync(tmpDbPath + suffix); } catch (_) {}
+    }
+  };
+  const removeWal = () => {
+    for (const suffix of ['-wal', '-shm']) {
+      try { fs.unlinkSync(DB_PATH + suffix); } catch (_) {}
+    }
   };
 
   try {
@@ -180,20 +192,27 @@ router.post('/restore', restoreUpload.single('backup'), async (req, res) => {
     try { getDb().pragma('wal_checkpoint(TRUNCATE)'); } catch (_) {}
     closeDb();
     try { fs.rmSync(dbSnapshot, { force: true }); } catch (_) {}
-    if (fs.existsSync(DB_PATH)) fs.copyFileSync(DB_PATH, dbSnapshot);
+    if (fs.existsSync(DB_PATH)) { fs.copyFileSync(DB_PATH, dbSnapshot); hadDb = true; }
 
     // 3) Remove the stale (checkpointed) WAL/SHM, then ATOMICALLY replace the db file.
     //    A rename over an existing file is atomic on the same filesystem, so at every
     //    instant DB_PATH holds either the old or the new database — never nothing.
-    for (const suffix of ['-wal', '-shm']) {
-      try { fs.unlinkSync(DB_PATH + suffix); } catch (_) {}
-    }
+    removeWal();
     fs.renameSync(tmpDbPath, DB_PATH);
+    swapped = true;
 
     // 4) Reconcile uploads: move the current set aside (recoverable) and extract a clean
     //    set from the backup, so the restore is a faithful snapshot with no orphans.
+    //    If the move fails, stop: extracting over the live folder would mix old and new.
     try { fs.rmSync(uploadsSnapshot, { recursive: true, force: true }); } catch (_) {}
-    if (fs.existsSync(UPLOAD_DIR)) { try { fs.renameSync(UPLOAD_DIR, uploadsSnapshot); } catch (_) {} }
+    if (fs.existsSync(UPLOAD_DIR)) {
+      try {
+        fs.renameSync(UPLOAD_DIR, uploadsSnapshot);
+      } catch (e) {
+        throw new Error(`could not move the current uploads folder aside (${e.code || e.message})`);
+      }
+      uploadsMoved = true;
+    }
     fs.mkdirSync(UPLOAD_DIR, { recursive: true });
     let restoredFiles = 0;
     for (const entry of zip.filter(n => n.startsWith('uploads/'))) {
@@ -204,21 +223,45 @@ router.post('/restore', restoreUpload.single('backup'), async (req, res) => {
     }
 
     cleanup();
-    // Re-open immediately so migrations run against the restored DB
+    // Re-open immediately so migrations run against the restored DB. A backup
+    // whose migrations fail lands in the catch below and is rolled back.
     getDb();
     res.json({ ok: true, restoredFiles, snapshot: path.basename(dbSnapshot) });
   } catch (err) {
     try { fs.unlinkSync(tmpDbPath); } catch (_) {}
     cleanup();
-    res.status(500).json({ error: `Restore failed: ${err.message}. Your previous data was snapshotted to ${path.basename(dbSnapshot)}.` });
+    console.error('[error] restore failed:', err.stack || err);
+    if (!swapped && !uploadsMoved) {
+      // Nothing live was touched; the database may only have been closed.
+      try { getDb(); } catch (_) {}
+      return res.status(500).json({ error: `Restore failed: ${err.message}. Nothing was changed.` });
+    }
+    try {
+      rollback();
+      res.status(500).json({ error: `Restore failed: ${err.message}. Your previous data was put back.` });
+    } catch (rbErr) {
+      console.error('[error] restore rollback failed:', rbErr.stack || rbErr);
+      res.status(500).json({ error: `Restore failed: ${err.message}, and putting the previous data back also failed. Your previous database is saved as ${path.basename(dbSnapshot)} and your uploads as ${path.basename(uploadsSnapshot)} in the data folder.` });
+    }
   }
-});
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
+  // Put the pre-restore database and uploads back. The snapshots are copied or
+  // moved, never deleted, until both halves are back in place.
+  function rollback() {
+    closeDb();
+    if (swapped) {
+      removeWal();
+      if (hadDb) fs.copyFileSync(dbSnapshot, DB_PATH);
+      else fs.rmSync(DB_PATH, { force: true });
+    }
+    if (uploadsMoved) {
+      fs.rmSync(UPLOAD_DIR, { recursive: true, force: true });
+      fs.renameSync(uploadsSnapshot, UPLOAD_DIR);
+    }
+    getDb();
   }
-  next(err);
-});
+}));
+
+router.use(uploadErrors);
 
 module.exports = router;

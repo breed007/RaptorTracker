@@ -212,11 +212,14 @@ anywhere the internet can reach:
 - **Change the password in the app.** `ADMIN_PASSWORD` in `.env` only bootstraps the first
   sign-in. Set a real one under **Settings → Account** and it's stored as a bcrypt hash in the
   database; the `.env` value is then ignored. The app warns on every start until you do.
-- **Sign-in attempts are rate limited** to 10 failures per 15 minutes per address. Successful
-  sign-ins don't count against the limit.
+- **Sign-in attempts are rate limited** to 10 failures per 15 minutes per address, and 50 failures
+  per hour across all addresses. After 50, sign-in is paused for everyone until the hour is up,
+  and the server logs it. Successful sign-ins don't count against either limit.
 - **Set `TRUST_PROXY`** to the number of reverse proxies in front of the app (`install.sh` writes
   `1`). Without it, the rate limiter sees the proxy's address instead of the real visitor, and one
-  attacker can lock you out.
+  attacker can lock you out. The Docker image also defaults to `1`, so **a Docker install with no
+  proxy in front should set `TRUST_PROXY=0`**. Otherwise a visitor can forge the forwarded address
+  and only the 50-an-hour limit holds.
 - **Serve it over HTTPS** and set `COOKIE_SECURE=true` so the session cookie isn't sent in the
   clear.
 - **API tokens** (Settings → Integrations, for Home Assistant) are stored as hashes, can only send

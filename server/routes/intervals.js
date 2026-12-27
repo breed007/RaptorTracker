@@ -6,6 +6,7 @@ const trash = require('../services/trash');
 const { toInt } = require('../lib/parse');
 const { localDate } = require('../lib/dates');
 const { dueItems } = require('../services/dueItems');
+const { ensureVehicle } = require('../lib/writes');
 
 // Ford factory service intervals by generation
 function getFactoryIntervals(generation) {
@@ -96,6 +97,7 @@ router.post('/', (req, res) => {
   if (!user_vehicle_id || !service_type)
     return res.status(400).json({ error: 'user_vehicle_id and service_type required' });
   const db = getDb();
+  if (!ensureVehicle(db, user_vehicle_id, res)) return;
   const r = db.prepare(
     'INSERT INTO service_intervals (user_vehicle_id, service_type, interval_miles, interval_months, notes, is_factory) VALUES (?, ?, ?, ?, ?, 0)'
   ).run(user_vehicle_id, service_type, interval_miles || null, interval_months || null, notes || null);
@@ -106,6 +108,7 @@ router.post('/', (req, res) => {
 router.put('/:id', (req, res) => {
   const { service_type, interval_miles, interval_months, notes } = req.body;
   const db = getDb();
+  if (!db.prepare('SELECT 1 FROM service_intervals WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: 'Not found' });
   db.prepare(
     'UPDATE service_intervals SET service_type=?, interval_miles=?, interval_months=?, notes=? WHERE id=?'
   ).run(service_type, interval_miles || null, interval_months || null, notes || null, req.params.id);
@@ -134,8 +137,6 @@ router.post('/load-factory', (req, res) => {
 
   const factoryList = getFactoryIntervals(uv.generation);
 
-  // Replace existing factory intervals
-  db.prepare('DELETE FROM service_intervals WHERE user_vehicle_id = ? AND is_factory = 1').run(vehicle_id);
   const ins = db.prepare(
     'INSERT INTO service_intervals (user_vehicle_id, service_type, interval_miles, interval_months, notes, is_factory) VALUES (?, ?, ?, ?, ?, 1)'
   );
@@ -145,10 +146,20 @@ router.post('/load-factory', (req, res) => {
   const { getUnits, factor } = require('../services/units');
   const f = factor('distance', 'mi', getUnits().distance);
   const toStored = (mi) => (mi == null ? null : f === 1 ? mi : Math.round((mi * f) / 500) * 500);
-  for (const fi of factoryList) {
-    ins.run(vehicle_id, fi.service_type, toStored(fi.interval_miles), fi.interval_months, fi.notes);
-  }
-  res.json({ ok: true, count: factoryList.length });
+  // Replace the existing factory intervals in one transaction, so a failure
+  // can't leave the truck with none. The old ones go to the trash, where an
+  // owner's edits to them can be recovered.
+  let trashed = 0;
+  db.transaction(() => {
+    const old = db.prepare('SELECT id, service_type FROM service_intervals WHERE user_vehicle_id = ? AND is_factory = 1').all(vehicle_id);
+    for (const row of old) {
+      if (trash.moveToTrash(db, 'service_intervals', row.id, { kind: 'Service interval', title: row.service_type })) trashed++;
+    }
+    for (const fi of factoryList) {
+      ins.run(vehicle_id, fi.service_type, toStored(fi.interval_miles), fi.interval_months, fi.notes);
+    }
+  })();
+  res.json({ ok: true, count: factoryList.length, trashed });
 });
 
 // PATCH /api/intervals/mileage — "update current mileage". Recorded as a dated
