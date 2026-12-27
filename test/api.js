@@ -1088,6 +1088,26 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
 
     r = await req('POST', '/api/auth/login', { username: 'testadmin', password: 'correct-horse-battery-staple' });
     check('the lockout applies even to the correct password', () => eq(r.status, 429, 'status'));
+
+    // A forged X-Forwarded-For gets a fresh per-address bucket on every guess
+    // (TRUST_PROXY with no proxy in front). The global backstop still stops it.
+    const spoofLogin = (n, password) => fetch(base + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `198.51.100.7, 203.0.113.${n}` },
+      body: JSON.stringify({ username: 'testadmin', password }),
+    }).then(res => res.status);
+    let firstGlobal = 0;
+    for (let i = 1; i <= 60 && !firstGlobal; i++) {
+      if ((await spoofLogin(i, `spoofed-${i}`)) === 429) firstGlobal = i;
+    }
+    check('spoofed forwarding addresses still hit the global sign-in cap', () => {
+      if (!firstGlobal) throw new Error('60 failures from 60 forged addresses produced no 429');
+      // The per-address limiter allows 10; an early 429 means the forged
+      // addresses weren't distinct and this test proved nothing.
+      if (firstGlobal <= 10) throw new Error(`limited after only ${firstGlobal} attempts`);
+    });
+    st = await spoofLogin(250, 'correct-horse-battery-staple');
+    check('the global cap applies to the correct password from a new address', () => eq(st, 429, 'status'));
     process.env.RATE_LIMIT_IN_TEST = '';
   } catch (e) {
     failures++;

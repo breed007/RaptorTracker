@@ -124,6 +124,11 @@ archive on a Raspberry Pi can take several minutes. The app enforces each route'
 Set `TRUST_PROXY=1` (the Compose file's default) so sign-in rate limiting sees each visitor's
 address, and `COOKIE_SECURE=true` once the site is served over HTTPS.
 
+If nothing sits in front of the container and browsers connect to port 3000 directly, set
+`TRUST_PROXY=0` in `.env`. With the default of `1` and no proxy, a visitor can put any address in
+the `X-Forwarded-For` header and get a fresh rate-limit allowance for each guess. A second limit of
+50 failed sign-ins an hour across all addresses still applies, but it pauses sign-in for you too.
+
 ---
 
 ## Removing it
