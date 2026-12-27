@@ -1047,6 +1047,27 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
     });
     if (!cookie) cookie = saved;
 
+    // --- Cross-site requests -------------------------------------------------
+    async function withOrigin(method, url, origin, body) {
+      const res = await fetch(base + url, {
+        method,
+        headers: { 'Content-Type': 'application/json', Cookie: cookie, ...(origin ? { Origin: origin } : {}) },
+        body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+      });
+      return res.status;
+    }
+    const probe = { enabled: false };
+    let st = await withOrigin('PUT', '/api/settings/updates', 'https://evil.example', probe);
+    check('a signed-in write from another site is refused', () => eq(st, 403, 'status'));
+    st = await withOrigin('PUT', '/api/settings/updates', 'null', probe);
+    check('a signed-in write with an opaque origin is refused', () => eq(st, 403, 'status'));
+    st = await withOrigin('PUT', '/api/settings/updates', base, probe);
+    check('a signed-in write from the app itself is allowed', () => eq(st, 200, 'status'));
+    st = await withOrigin('PUT', '/api/settings/updates', null, probe);
+    check('a write with no Origin header (scripts, curl) is allowed', () => eq(st, 200, 'status'));
+    st = await withOrigin('GET', '/api/settings/updates', 'https://evil.example');
+    check('a cross-site read is not blocked by the origin check', () => eq(st, 200, 'status'));
+
     r = await req('POST', '/api/auth/logout');
     check('logout succeeds', () => eq(r.status, 200, 'status'));
 

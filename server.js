@@ -20,6 +20,7 @@ const rateLimit = require('express-rate-limit');
 const { serveUploads } = require('./server/services/uploads');
 const { SqliteSessionStore } = require('./server/services/sessionStore');
 const { securityHeaders } = require('./server/middleware/securityHeaders');
+const { originCheck } = require('./server/middleware/originCheck');
 const vehiclesRouter = require('./server/routes/vehicles');
 const userVehiclesRouter = require('./server/routes/userVehicles');
 const modsRouter = require('./server/routes/mods');
@@ -87,6 +88,7 @@ app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY)
 
 app.disable('x-powered-by');
 app.use(securityHeaders({ https: process.env.COOKIE_SECURE === 'true' }));
+app.use(originCheck());
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
