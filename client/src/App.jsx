@@ -28,6 +28,7 @@ import DataSettings from './pages/settings/DataSettings'
 import NotificationsSettings from './pages/settings/NotificationsSettings'
 import AccountSettings from './pages/settings/AccountSettings'
 import TrashSettings from './pages/settings/TrashSettings'
+import IntegrationsSettings from './pages/settings/IntegrationsSettings'
 import ShareBuild from './pages/ShareBuild'
 import Recalls from './pages/Recalls'
 
@@ -78,6 +79,7 @@ function AppRoutes() {
           <Route path="backups" element={<BackupSettings />} />
           <Route path="data" element={<DataSettings />} />
           <Route path="notifications" element={<NotificationsSettings />} />
+          <Route path="integrations" element={<IntegrationsSettings />} />
           <Route path="account" element={<AccountSettings />} />
           <Route path="trash" element={<TrashSettings />} />
         </Route>

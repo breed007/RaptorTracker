@@ -124,6 +124,20 @@ test('every main page passes the accessibility check in dark mode', async ({ pag
   }
 });
 
+test('a Home Assistant token is shown once, then can be revoked', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/settings/integrations');
+  await page.getByRole('button', { name: 'Create Token' }).click();
+  const value = page.getByLabel(/Token for/);
+  await expect(value).toHaveValue(/^rt_/);
+  await expectAccessible(page, 'integrations');
+  await page.getByRole('button', { name: "I've saved it" }).click();
+  await expect(page.getByLabel(/Token for/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Revoke' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText(/never used · revoked/)).toBeVisible();
+});
+
 test('removing the sample truck returns to first run', async ({ page }) => {
   await signIn(page);
   await page.goto('/');
