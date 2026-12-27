@@ -1,0 +1,5 @@
+# GitHub Pages builds docs/ with Jekyll. The Home Assistant guide is full of
+# Home Assistant templates ({{ ... }}), which Jekyll tries to render and fails
+# on, so it is left out of the site; it reads fine on GitHub.
+exclude:
+  - home-assistant.md
