@@ -2,16 +2,12 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../db');
 const { mileageTrend, usageRate, round2 } = require('../services/mileageStats');
-const { localDate } = require('../lib/dates');
+const { localDate, addMonths, daysBetween } = require('../lib/dates');
+const { dueItems } = require('../services/dueItems');
 
 const DAY_MS = 86400000;
 const iso = (d) => localDate(d);
 const addDays = (date, days) => new Date(date.getTime() + days * DAY_MS);
-const addMonths = (dateStr, months) => {
-  const d = new Date(dateStr + 'T12:00:00');
-  d.setMonth(d.getMonth() + months);
-  return d;
-};
 
 /**
  * GET /api/forecast?vehicle_id=X&months=12
@@ -33,19 +29,9 @@ router.get('/', (req, res) => {
   const { milesPerMonth, milesPerDay } = usageRate(trend);
   const currentMileage = uv.current_mileage ?? (trend.length ? trend[trend.length - 1].odometer : null);
 
-  // Intervals with their most recent matching service (same correlated-subquery
-  // approach as /api/intervals so date and mileage come from the same record)
-  const intervals = db.prepare(`
-    SELECT si.*,
-      (SELECT ml.date_performed FROM maintenance_log ml
-         WHERE ml.user_vehicle_id = si.user_vehicle_id AND ml.service_type = si.service_type
-         ORDER BY ml.date_performed DESC, ml.id DESC LIMIT 1) AS last_date,
-      (SELECT ml.mileage FROM maintenance_log ml
-         WHERE ml.user_vehicle_id = si.user_vehicle_id AND ml.service_type = si.service_type
-         ORDER BY ml.date_performed DESC, ml.id DESC LIMIT 1) AS last_mileage
-    FROM service_intervals si
-    WHERE si.user_vehicle_id = ?
-  `).all(vehicle_id);
+  // Intervals with their last service and due math, shared with the
+  // Maintenance page and the reminders.
+  const intervals = dueItems(db, vehicle_id, { currentMileage, milesPerDay });
 
   // Typical cost per service type, from this truck's own history
   const costRows = db.prepare(`
@@ -63,9 +49,9 @@ router.get('/', (req, res) => {
     const candidates = []; // { date, basis }
 
     // Mileage-based: how long until we cover the remaining miles at current usage
-    if (iv.interval_miles && iv.last_mileage != null && currentMileage != null) {
-      const dueAt = iv.last_mileage + iv.interval_miles;
-      const milesRemaining = dueAt - currentMileage;
+    if (iv.due_at_mileage != null) {
+      const dueAt = iv.due_at_mileage;
+      const milesRemaining = iv.miles_left;
       if (milesRemaining <= 0) {
         candidates.push({ date: iso(today), basis: 'mileage', overdueBy: Math.abs(milesRemaining), dueAtMileage: dueAt });
       } else if (milesPerDay && milesPerDay > 0) {
@@ -77,8 +63,8 @@ router.get('/', (req, res) => {
     }
 
     // Time-based
-    if (iv.interval_months && iv.last_date) {
-      candidates.push({ date: iso(addMonths(iv.last_date, iv.interval_months)), basis: 'time' });
+    if (iv.due_date) {
+      candidates.push({ date: iv.due_date, basis: 'time' });
     }
 
     if (candidates.length === 0) {
@@ -98,7 +84,7 @@ router.get('/', (req, res) => {
     // Whichever comes first governs
     candidates.sort((a, b) => (a.date < b.date ? -1 : 1));
     const soonest = candidates[0];
-    const daysOut = Math.round((new Date(soonest.date + 'T12:00:00') - today) / DAY_MS);
+    const daysOut = daysBetween(iso(today), soonest.date);
 
     items.push({
       id: iv.id, service_type: iv.service_type, is_factory: !!iv.is_factory,
@@ -123,7 +109,7 @@ router.get('/', (req, res) => {
     return a.projectedDate < b.projectedDate ? -1 : 1;
   });
 
-  const horizonEnd = iso(addMonths(iso(today), horizonMonths));
+  const horizonEnd = addMonths(iso(today), horizonMonths);
   const withinHorizon = items.filter(i => i.projectedDate && i.projectedDate <= horizonEnd);
   const forecastCost = round2(withinHorizon.reduce((s, i) => s + (i.estimatedCost || 0), 0));
 

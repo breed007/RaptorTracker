@@ -8,32 +8,9 @@ import { shrinkAll, SCAN } from '../lib/shrinkImage'
 
 // ── Interval status helpers ──────────────────────────────────────────────────
 
-function calcIntervalStatus(interval, lastDate, lastMileage, currentMileage, u) {
-  const statuses = []
-
-  if (interval.interval_miles && lastMileage != null && currentMileage != null) {
-    const dueMi = lastMileage + interval.interval_miles
-    const remaining = dueMi - currentMileage
-    if (remaining <= 0) statuses.push('overdue')
-    // 10% of the interval, but never less than 500 mi / 800 km (matches the email reminders)
-    else if (remaining <= Math.max(interval.interval_miles * 0.1, u && u.dist === 'km' ? 800 : 500)) statuses.push('due_soon')
-    else statuses.push('ok')
-  }
-
-  if (interval.interval_months && lastDate) {
-    const due = new Date(lastDate + 'T12:00:00')
-    due.setMonth(due.getMonth() + interval.interval_months)
-    const daysLeft = Math.floor((due - new Date()) / 86400000)
-    if (daysLeft <= 0) statuses.push('overdue')
-    else if (daysLeft <= 30) statuses.push('due_soon')
-    else statuses.push('ok')
-  }
-
-  if (statuses.includes('overdue')) return 'overdue'
-  if (statuses.includes('due_soon')) return 'due_soon'
-  if (statuses.length === 0) return 'never'
-  return 'ok'
-}
+// The server works out each interval's status (server/services/dueItems.js),
+// so this page, the reminders, and Home Assistant always agree.
+const intervalStatus = (interval) => (interval.status === 'unknown' || !interval.status ? 'never' : interval.status)
 
 function IntervalStatusBadge({ status }) {
   const cfg = {
@@ -147,8 +124,8 @@ function ServiceIntervals({ vehicleId }) {
   const intervals = data?.intervals || []
   const currentMileage = data?.currentMileage
 
-  const overdue  = intervals.filter(i => calcIntervalStatus(i, i.last_date, i.last_mileage, currentMileage, u) === 'overdue')
-  const dueSoon  = intervals.filter(i => calcIntervalStatus(i, i.last_date, i.last_mileage, currentMileage, u) === 'due_soon')
+  const overdue  = intervals.filter(i => intervalStatus(i) === 'overdue')
+  const dueSoon  = intervals.filter(i => intervalStatus(i) === 'due_soon')
 
   return (
     <div className="card overflow-hidden">
@@ -281,7 +258,7 @@ function ServiceIntervals({ vehicleId }) {
                 </thead>
                 <tbody>
                   {intervals.map(item => {
-                    const status = calcIntervalStatus(item, item.last_date, item.last_mileage, currentMileage, u)
+                    const status = intervalStatus(item)
                     const lastDoneStr = item.last_date
                       ? new Date(item.last_date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                       : '—'

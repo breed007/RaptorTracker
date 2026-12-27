@@ -5,6 +5,7 @@ const { afterWrite } = require('../services/odometer');
 const trash = require('../services/trash');
 const { toInt } = require('../lib/parse');
 const { localDate } = require('../lib/dates');
+const { dueItems } = require('../services/dueItems');
 
 // Ford factory service intervals by generation
 function getFactoryIntervals(generation) {
@@ -78,34 +79,14 @@ function getFactoryIntervals(generation) {
 }
 
 // GET /api/intervals?vehicle_id=X
-// Returns intervals with last-performed data joined from maintenance_log
+// Intervals with the last matching service and their due status (see
+// services/dueItems.js for the fields).
 router.get('/', (req, res) => {
   const { vehicle_id } = req.query;
   if (!vehicle_id) return res.status(400).json({ error: 'vehicle_id required' });
   const db = getDb();
-
-  // last_date and last_mileage must come from the SAME (latest) maintenance row.
-  // A naive MAX(date)/MAX(mileage) pair can mix a date from one row with the
-  // mileage from another, corrupting the due/overdue math — so use correlated
-  // subqueries that both read from the single most-recent record.
-  const intervals = db.prepare(`
-    SELECT si.*,
-      (SELECT ml.date_performed FROM maintenance_log ml
-         WHERE ml.user_vehicle_id = si.user_vehicle_id
-           AND ml.service_type = si.service_type
-         ORDER BY ml.date_performed DESC, ml.id DESC
-         LIMIT 1) as last_date,
-      (SELECT ml.mileage FROM maintenance_log ml
-         WHERE ml.user_vehicle_id = si.user_vehicle_id
-           AND ml.service_type = si.service_type
-         ORDER BY ml.date_performed DESC, ml.id DESC
-         LIMIT 1) as last_mileage
-    FROM service_intervals si
-    WHERE si.user_vehicle_id = ?
-    ORDER BY si.is_factory DESC, si.service_type ASC
-  `).all(vehicle_id);
-
   const uv = db.prepare('SELECT current_mileage FROM user_vehicles WHERE id = ?').get(vehicle_id);
+  const intervals = dueItems(db, vehicle_id, { currentMileage: uv?.current_mileage ?? null });
   res.json({ intervals, currentMileage: uv?.current_mileage || null });
 });
 

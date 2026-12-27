@@ -4,14 +4,15 @@
 const { getDb } = require('../db');
 const { getSetting, isTrue } = require('./settings');
 const { sendMail, isConfigured } = require('./mailer');
-const { getUnits, dueSoonFloor } = require('./units');
+const { dueItems } = require('./dueItems');
+const { localDate, addMonths, daysBetween } = require('../lib/dates');
 
-const DAY_MS = 86400000;
-
-function daysUntil(dateStr) {
+// Days from today to a calendar date. Counted on the calendar, so a
+// registration that expires today reads "Expires today" all day instead of
+// "Expired" from noon.
+function daysUntil(dateStr, today = localDate()) {
   if (!dateStr) return null;
-  const exp = new Date(dateStr + 'T12:00:00');
-  return Math.floor((exp - new Date()) / DAY_MS);
+  return daysBetween(today, dateStr);
 }
 
 function fmtDate(dateStr) {
@@ -21,26 +22,7 @@ function fmtDate(dateStr) {
   });
 }
 
-// Service-interval status, mirroring the client calc in Maintenance.jsx
-function intervalStatus(interval, currentMileage) {
-  const statuses = [];
-  if (interval.interval_miles && interval.last_mileage != null && currentMileage != null) {
-    const remaining = (interval.last_mileage + interval.interval_miles) - currentMileage;
-    if (remaining <= 0) statuses.push('overdue');
-    // 10% of the interval, but never less than 500 mi (800 km).
-    else if (remaining <= Math.max(interval.interval_miles * 0.1, dueSoonFloor(getUnits()))) statuses.push('due_soon');
-  }
-  if (interval.interval_months && interval.last_date) {
-    const due = new Date(interval.last_date + 'T12:00:00');
-    due.setMonth(due.getMonth() + interval.interval_months);
-    const daysLeft = Math.floor((due - new Date()) / DAY_MS);
-    if (daysLeft <= 0) statuses.push('overdue');
-    else if (daysLeft <= 30) statuses.push('due_soon');
-  }
-  if (statuses.includes('overdue')) return 'overdue';
-  if (statuses.includes('due_soon')) return 'due_soon';
-  return 'ok';
-}
+const fmtLeft = (d) => (d === 0 ? 'today' : `${d} day${d === 1 ? '' : 's'}`);
 
 // Returns every currently-due reminder across all vehicles (pre-dedupe).
 function gatherReminders(db = getDb(), opts = {}) {
@@ -56,25 +38,16 @@ function gatherReminders(db = getDb(), opts = {}) {
            registration_expiry, inspection_expiry, insurance_expiry, insurance_provider
     FROM user_vehicles
   `).all();
+  const today = opts.today || localDate();
   const items = [];
 
   for (const v of vehicles) {
     // ── Service intervals ──
     if (wantService) {
-      const intervals = db.prepare(`
-        SELECT si.*,
-          (SELECT ml.date_performed FROM maintenance_log ml
-             WHERE ml.user_vehicle_id = si.user_vehicle_id AND ml.service_type = si.service_type
-             ORDER BY ml.date_performed DESC, ml.id DESC LIMIT 1) as last_date,
-          (SELECT ml.mileage FROM maintenance_log ml
-             WHERE ml.user_vehicle_id = si.user_vehicle_id AND ml.service_type = si.service_type
-             ORDER BY ml.date_performed DESC, ml.id DESC LIMIT 1) as last_mileage
-        FROM service_intervals si
-        WHERE si.user_vehicle_id = ?
-      `).all(v.id);
+      const intervals = dueItems(db, v.id, { currentMileage: v.current_mileage, today });
 
       for (const intv of intervals) {
-        const status = intervalStatus(intv, v.current_mileage);
+        const status = intv.status;
         if (status !== 'overdue' && status !== 'due_soon') continue;
         const basis = `${intv.last_date || ''}|${intv.last_mileage || ''}`;
         items.push({
@@ -95,7 +68,7 @@ function gatherReminders(db = getDb(), opts = {}) {
         'SELECT id, warranty_name, expiration_date FROM vehicle_warranties WHERE user_vehicle_id = ?'
       ).all(v.id);
       for (const w of vws) {
-        const d = daysUntil(w.expiration_date);
+        const d = daysUntil(w.expiration_date, today);
         if (d == null) continue;
         if (d < 0) {
           items.push({
@@ -106,7 +79,7 @@ function gatherReminders(db = getDb(), opts = {}) {
         } else if (d <= thresholdDays) {
           items.push({
             vehicleId: v.id, vehicleName: v.nickname, category: 'warranty', state: 'expiring',
-            title: w.warranty_name, detail: `Expires ${fmtDate(w.expiration_date)} (${d} days)`,
+            title: w.warranty_name, detail: `Expires ${fmtDate(w.expiration_date)} (${fmtLeft(d)})`,
             signature: `vw:${w.id}:expiring:${w.expiration_date}`,
           });
         }
@@ -119,10 +92,8 @@ function gatherReminders(db = getDb(), opts = {}) {
           AND warranty_months IS NOT NULL AND warranty_start_date IS NOT NULL
       `).all(v.id);
       for (const m of mods) {
-        const exp = new Date(m.warranty_start_date + 'T12:00:00');
-        exp.setMonth(exp.getMonth() + m.warranty_months);
-        const expStr = exp.toISOString().split('T')[0];
-        const d = daysUntil(expStr);
+        const expStr = addMonths(m.warranty_start_date, m.warranty_months);
+        const d = daysUntil(expStr, today);
         if (d == null) continue;
         if (d < 0) {
           items.push({
@@ -133,34 +104,39 @@ function gatherReminders(db = getDb(), opts = {}) {
         } else if (d <= thresholdDays) {
           items.push({
             vehicleId: v.id, vehicleName: v.nickname, category: 'warranty', state: 'expiring',
-            title: `${m.part_name} (mod warranty)`, detail: `Expires ${fmtDate(expStr)} (${d} days)`,
+            title: `${m.part_name} (mod warranty)`, detail: `Expires ${fmtDate(expStr)} (${fmtLeft(d)})`,
             signature: `mod:${m.id}:expiring:${expStr}`,
           });
         }
       }
     }
 
-    // ── Compliance: registration, inspection, insurance ──
+    // ── Compliance: registration, inspection, insurance, and any stored
+    // document with an expiry date (a registration card, an insurance card) ──
     if (wantCompliance) {
       const compliance = [
-        { key: 'reg', label: 'Registration', date: v.registration_expiry },
-        { key: 'insp', label: 'Inspection / Emissions', date: v.inspection_expiry },
-        { key: 'ins', label: v.insurance_provider ? `Insurance (${v.insurance_provider})` : 'Insurance', date: v.insurance_expiry },
+        { sig: `cmp:${v.id}:reg`, label: 'Registration', date: v.registration_expiry },
+        { sig: `cmp:${v.id}:insp`, label: 'Inspection / Emissions', date: v.inspection_expiry },
+        { sig: `cmp:${v.id}:ins`, label: v.insurance_provider ? `Insurance (${v.insurance_provider})` : 'Insurance', date: v.insurance_expiry },
       ];
+      const docs = db.prepare(
+        "SELECT id, name, expires_on FROM documents WHERE user_vehicle_id = ? AND expires_on IS NOT NULL AND expires_on != ''"
+      ).all(v.id);
+      for (const doc of docs) compliance.push({ sig: `doc:${doc.id}`, label: `${doc.name} (document)`, date: doc.expires_on });
       for (const c of compliance) {
-        const d = daysUntil(c.date);
+        const d = daysUntil(c.date, today);
         if (d == null) continue;
         if (d < 0) {
           items.push({
             vehicleId: v.id, vehicleName: v.nickname, category: 'compliance', state: 'expired',
             title: c.label, detail: `Expired ${fmtDate(c.date)}`,
-            signature: `cmp:${v.id}:${c.key}:expired:${c.date}`,
+            signature: `${c.sig}:expired:${c.date}`,
           });
         } else if (d <= thresholdDays) {
           items.push({
             vehicleId: v.id, vehicleName: v.nickname, category: 'compliance', state: 'expiring',
-            title: c.label, detail: `Expires ${fmtDate(c.date)} (${d} days)`,
-            signature: `cmp:${v.id}:${c.key}:expiring:${c.date}`,
+            title: c.label, detail: `Expires ${fmtDate(c.date)} (${fmtLeft(d)})`,
+            signature: `${c.sig}:expiring:${c.date}`,
           });
         }
       }
