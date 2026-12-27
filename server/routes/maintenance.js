@@ -10,6 +10,7 @@ const trash = require('../services/trash');
 const { toNum, toInt } = require('../lib/parse');
 const { detachUpload } = require('../services/uploads');
 const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { ensureVehicle } = require('../lib/writes');
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
 const router = express.Router();
@@ -53,6 +54,7 @@ router.post('/', (req, res) => {
   if (!user_vehicle_id || !service_type || !date_performed) {
     return res.status(400).json({ error: 'user_vehicle_id, service_type, and date_performed are required' });
   }
+  if (!ensureVehicle(db, user_vehicle_id, res)) return;
   const provider = ['dealership', 'independent', 'owner'].includes(service_provider_type) ? service_provider_type : null;
   const result = db.prepare(`
     INSERT INTO maintenance_log (user_vehicle_id, service_type, date_performed, mileage, cost, vendor, notes, service_provider_type, attachments)

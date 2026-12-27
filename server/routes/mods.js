@@ -9,6 +9,7 @@ const { detachUpload } = require('../services/uploads');
 const { afterWrite } = require('../services/odometer');
 const trash = require('../services/trash');
 const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { ensureVehicle } = require('../lib/writes');
 const router = express.Router();
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
@@ -80,6 +81,7 @@ router.post('/', (req, res) => {
   if (!user_vehicle_id || !part_name) {
     return res.status(400).json({ error: 'user_vehicle_id and part_name are required' });
   }
+  if (!ensureVehicle(db, user_vehicle_id, res)) return;
 
   // Prefer aux_switches array; fall back to legacy single-switch fields
   const switches = Array.isArray(aux_switches) && aux_switches.length > 0

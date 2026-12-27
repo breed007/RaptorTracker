@@ -4,6 +4,8 @@ const { getDb } = require('../db');
 const { afterWrite } = require('../services/odometer');
 const trash = require('../services/trash');
 const { economy } = require('../services/fuelEconomy');
+const { toNum, toInt } = require('../lib/parse');
+const { ensureVehicle, asText } = require('../lib/writes');
 
 // Forms send booleans, numbers, or strings. Only an explicit 'no' is a partial
 // fill; anything else (including the field being absent) is a full tank.
@@ -63,6 +65,7 @@ router.post('/', (req, res) => {
     return res.status(400).json({ error: 'user_vehicle_id, date, odometer, and gallons are required' });
 
   const db = getDb();
+  if (!ensureVehicle(db, user_vehicle_id, res)) return;
   const computedTotal = total_cost != null ? total_cost
     : (price_per_gallon ? Math.round(price_per_gallon * gallons * 100) / 100 : null);
 
@@ -82,26 +85,40 @@ router.post('/', (req, res) => {
   res.json({ ...db.prepare('SELECT * FROM fuel_log WHERE id = ?').get(r.lastInsertRowid), odometerWarning: warning });
 });
 
-// PUT /api/fuel/:id
+// PUT /api/fuel/:id — only the fields sent change.
 router.put('/:id', (req, res) => {
-  const { date, odometer, gallons, price_per_gallon, total_cost,
-          station, notes, full_tank, trip_type, missed_previous } = req.body;
+  const body = req.body || {};
   const db = getDb();
-  const existing = db.prepare('SELECT user_vehicle_id FROM fuel_log WHERE id = ?').get(req.params.id);
+  const existing = db.prepare('SELECT * FROM fuel_log WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Not found' });
-  const computedTotal = total_cost != null ? total_cost
-    : (price_per_gallon ? Math.round(price_per_gallon * gallons * 100) / 100 : null);
+  const has = (k) => body[k] !== undefined;
+  const row = { ...existing };
+  if (has('date')) row.date = body.date;
+  if (has('odometer')) row.odometer = toInt(body.odometer);
+  if (has('gallons')) row.gallons = toNum(body.gallons);
+  if (has('price_per_gallon')) row.price_per_gallon = toNum(body.price_per_gallon) || null;
+  if (has('station')) row.station = asText(body.station);
+  if (has('notes')) row.notes = asText(body.notes);
+  if (has('full_tank')) row.full_tank = isFull(body.full_tank) ? 1 : 0;
+  if (has('trip_type')) row.trip_type = body.trip_type || 'mixed';
+  if (has('missed_previous')) row.missed_previous = body.missed_previous ? 1 : 0;
+  if (!row.date || row.odometer == null || !row.gallons) {
+    return res.status(400).json({ error: 'date, odometer, and gallons must have values' });
+  }
+  // A total sent with the edit wins; otherwise recompute it when the price or
+  // volume changed, and leave it alone when neither did.
+  if (has('total_cost') && body.total_cost !== null && body.total_cost !== '') row.total_cost = toNum(body.total_cost);
+  else if (has('total_cost') || has('price_per_gallon') || has('gallons')) {
+    row.total_cost = row.price_per_gallon ? Math.round(row.price_per_gallon * row.gallons * 100) / 100 : null;
+  }
   db.prepare(`
     UPDATE fuel_log SET date=?, odometer=?, gallons=?, price_per_gallon=?, total_cost=?,
       station=?, notes=?, full_tank=?, trip_type=?, missed_previous=?
     WHERE id=?
-  `).run(date, parseInt(odometer), parseFloat(gallons),
-         price_per_gallon || null, computedTotal,
-         station || null, notes || null,
-         isFull(full_tank) ? 1 : 0,
-         trip_type || 'mixed', missed_previous ? 1 : 0, req.params.id);
+  `).run(row.date, row.odometer, row.gallons, row.price_per_gallon, row.total_cost,
+         row.station, row.notes, row.full_tank, row.trip_type, row.missed_previous, req.params.id);
   const { warning } = afterWrite(db, existing.user_vehicle_id,
-    { date, odometer, self: { source: 'fuel_log', id: req.params.id } });
+    { date: row.date, odometer: row.odometer, self: { source: 'fuel_log', id: req.params.id } });
   res.json({ ...db.prepare('SELECT * FROM fuel_log WHERE id = ?').get(req.params.id), odometerWarning: warning });
 });
 

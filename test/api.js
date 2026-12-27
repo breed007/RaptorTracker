@@ -458,6 +458,50 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
       await req('PUT', '/api/settings/units', { distance: 'mi' });
     }
 
+    // --- Write validation -----------------------------------------------------
+    {
+      const ghost = 987654;
+      const posts = [
+        ['/api/fuel', { user_vehicle_id: ghost, date: '2024-07-01', odometer: 1000, gallons: 10 }],
+        ['/api/maintenance', { user_vehicle_id: ghost, service_type: 'Oil Change', date_performed: '2024-07-01' }],
+        ['/api/mileage', { user_vehicle_id: ghost, date: '2024-07-01', odometer: 1000 }],
+        ['/api/mods', { user_vehicle_id: ghost, part_name: 'Ghost part' }],
+        ['/api/intervals', { user_vehicle_id: ghost, service_type: 'Ghost interval' }],
+      ];
+      for (const [url, body] of posts) {
+        r = await req('POST', url, body);
+        check(`POST ${url} for a vehicle that doesn't exist is a 404`, () => eq(r.status, 404, `status ${JSON.stringify(r.body)}`));
+      }
+
+      r = await req('PUT', '/api/intervals/987654', { service_type: 'Nothing here' });
+      check('editing an interval that does not exist is a 404', () => eq(r.status, 404, 'status'));
+
+      const beforeVehicle = (await req('GET', `/api/user-vehicles/${vid}`)).body;
+      r = await req('PUT', `/api/user-vehicles/${vid}`, { color: 'Code Orange' });
+      const afterVehicle = (await req('GET', `/api/user-vehicles/${vid}`)).body;
+      check('a vehicle edit changes only the fields sent', () => {
+        eq(r.status, 200, 'status');
+        eq(afterVehicle.color, 'Code Orange', 'color');
+        eq(afterVehicle.nickname, beforeVehicle.nickname, 'nickname kept');
+        eq(afterVehicle.vin, beforeVehicle.vin, 'vin kept');
+        eq(afterVehicle.mileage_at_purchase, beforeVehicle.mileage_at_purchase, 'purchase mileage kept');
+      });
+
+      r = await req('POST', '/api/fuel', { user_vehicle_id: vid, date: '2024-07-02', odometer: 26400, gallons: 18.5, price_per_gallon: 3.5, full_tank: true });
+      const fillId = r.body.id;
+      r = await req('PUT', `/api/fuel/${fillId}`, { notes: 'Top Tier' });
+      check('a fill-up edit changes only the fields sent', () => {
+        eq(r.status, 200, 'status');
+        eq(r.body.notes, 'Top Tier', 'notes');
+        eq(r.body.odometer, 26400, 'odometer kept');
+        eq(r.body.gallons, 18.5, 'gallons kept');
+        eq(r.body.total_cost, 64.75, 'total kept');
+      });
+      r = await req('PUT', `/api/fuel/${fillId}`, { gallons: 20 });
+      check('changing the volume recomputes the total', () => eq(r.body.total_cost, 70, 'total'));
+      await req('DELETE', `/api/fuel/${fillId}`);
+    }
+
     // --- Importing from Fuelly, Drivvo, and Simply Auto ----------------------
     {
       const Database = require('better-sqlite3');

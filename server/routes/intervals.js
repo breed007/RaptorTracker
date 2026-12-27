@@ -5,6 +5,7 @@ const { afterWrite } = require('../services/odometer');
 const trash = require('../services/trash');
 const { toInt } = require('../lib/parse');
 const { localDate } = require('../lib/dates');
+const { ensureVehicle } = require('../lib/writes');
 
 // Ford factory service intervals by generation
 function getFactoryIntervals(generation) {
@@ -115,6 +116,7 @@ router.post('/', (req, res) => {
   if (!user_vehicle_id || !service_type)
     return res.status(400).json({ error: 'user_vehicle_id and service_type required' });
   const db = getDb();
+  if (!ensureVehicle(db, user_vehicle_id, res)) return;
   const r = db.prepare(
     'INSERT INTO service_intervals (user_vehicle_id, service_type, interval_miles, interval_months, notes, is_factory) VALUES (?, ?, ?, ?, ?, 0)'
   ).run(user_vehicle_id, service_type, interval_miles || null, interval_months || null, notes || null);
@@ -125,6 +127,7 @@ router.post('/', (req, res) => {
 router.put('/:id', (req, res) => {
   const { service_type, interval_miles, interval_months, notes } = req.body;
   const db = getDb();
+  if (!db.prepare('SELECT 1 FROM service_intervals WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: 'Not found' });
   db.prepare(
     'UPDATE service_intervals SET service_type=?, interval_miles=?, interval_months=?, notes=? WHERE id=?'
   ).run(service_type, interval_miles || null, interval_months || null, notes || null, req.params.id);
