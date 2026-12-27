@@ -6,6 +6,7 @@ export const SETTINGS_TABS = [
   { to: '/settings/backups', label: 'Backups' },
   { to: '/settings/data', label: 'Import & Export' },
   { to: '/settings/notifications', label: 'Notifications' },
+  { to: '/settings/integrations', label: 'Integrations' },
   { to: '/settings/account', label: 'Account' },
   { to: '/settings/trash', label: 'Trash' },
 ]

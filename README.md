@@ -4,8 +4,8 @@ A self-hosted build tracker for Ford Raptors: mods, AUX switch capacity, mainten
 due next, fuel economy, warranties, and the cost of the whole thing. It runs on your own server or
 a Raspberry Pi, and your records stay there.
 
-> Version `1.0.0` · [User guide](docs/user-guide.md) · [Changelog](CHANGELOG.md) ·
-> [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+> Version `1.0.0` · [User guide](docs/user-guide.md) · [Home Assistant](docs/home-assistant.md) ·
+> [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 <p align="center">
   <img src="docs/screenshots/dashboard.png" alt="The dashboard for a sample 2022 F-150 Raptor: what needs attention, what's coming up, and spend by category" width="100%" />
@@ -37,8 +37,11 @@ a Raspberry Pi, and your records stay there.
 - A fuel log that measures economy full tank to full tank, handles partial and missed fill-ups, and
   compares you with the EPA rating.
 - NHTSA recalls for your model year, triaged by you: affects my truck, doesn't apply, or repaired.
-- Warranties, registration, inspection, and insurance with expiry reminders by email or a Discord
-  or Slack webhook.
+- Warranties, registration, inspection, insurance, and stored documents with expiry reminders by
+  email or a Discord or Slack webhook.
+- Home Assistant can send the odometer from FordPass, FordConnect, an OBD dongle, or any sensor
+  that reports it, and read what's due next for its dashboards. See the
+  [Home Assistant guide](docs/home-assistant.md).
 - Tire and wheel sets, and a trail log whose pressures build an air-down card for each set.
 - Fluid capacities, part numbers, and wheel torque for your generation, copied from Ford's owner's
   manuals with the manual cited.
@@ -216,6 +219,9 @@ anywhere the internet can reach:
   attacker can lock you out.
 - **Serve it over HTTPS** and set `COOKIE_SECURE=true` so the session cookie isn't sent in the
   clear.
+- **API tokens** (Settings → Integrations, for Home Assistant) are stored as hashes, can only send
+  odometer readings or read the maintenance summary, and never sign anyone in. Revoke one there
+  if it leaks.
 
 There is no password reset by email; the [troubleshooting guide](docs/user-guide.md#troubleshooting)
 explains how to reset it on the server. To report a vulnerability, see [SECURITY.md](SECURITY.md).
@@ -234,7 +240,8 @@ none of them carry your records:
 | Off-box backup copy | After each backup, if you set a destination | The backup file, to the folder, WebDAV server, or bucket you chose |
 
 The release check can be turned off under **Settings → General**, or for the whole install with
-`UPDATE_CHECK=false`. Separately, your browser loads fonts from Google Fonts when it opens the app.
+`UPDATE_CHECK=false`. Home Assistant isn't on this list because RaptorTracker never contacts it:
+Home Assistant calls in with a token. Separately, your browser loads fonts from Google Fonts when it opens the app.
 
 ---
 
@@ -275,7 +282,7 @@ client/src/
   pages/                  one file per screen; settings/ for the Settings tabs
   components/             shared pieces: Dialog, Nav, charts, forms
   lib/                    units, toasts, photo resizing, dialog behavior
-test/                     smoke, API, upgrade, and security suites
+test/                     smoke, API, Home Assistant, upgrade, and security suites
 e2e/                      Playwright browser tests
 docs/                     user guide, deployment guides, landing page
 ```
@@ -283,6 +290,7 @@ docs/                     user guide, deployment guides, landing page
 ```bash
 npm test                 # schema, migrations, reference data, accessibility checks on the JSX
 npm run test:api         # the app's routes over HTTP
+npm run test:ha          # API tokens, Home Assistant ingest and summary, due dates
 npm run test:upgrade     # every released version's database migrated to this one
 npm run test:security    # path traversal, hostile archives, unauthenticated access
 npm run test:e2e         # the built app in Chromium, with an accessibility scan

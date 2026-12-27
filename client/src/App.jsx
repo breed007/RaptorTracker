@@ -33,6 +33,7 @@ const DataSettings = lazyPage(() => import('./pages/settings/DataSettings'))
 const NotificationsSettings = lazyPage(() => import('./pages/settings/NotificationsSettings'))
 const AccountSettings = lazyPage(() => import('./pages/settings/AccountSettings'))
 const TrashSettings = lazyPage(() => import('./pages/settings/TrashSettings'))
+const IntegrationsSettings = lazyPage(() => import('./pages/settings/IntegrationsSettings'))
 const ShareBuild = lazyPage(() => import('./pages/ShareBuild'))
 const Recalls = lazyPage(() => import('./pages/Recalls'))
 
@@ -89,6 +90,7 @@ function AppRoutes() {
           <Route path="backups" element={<BackupSettings />} />
           <Route path="data" element={<DataSettings />} />
           <Route path="notifications" element={<NotificationsSettings />} />
+          <Route path="integrations" element={<IntegrationsSettings />} />
           <Route path="account" element={<AccountSettings />} />
           <Route path="trash" element={<TrashSettings />} />
         </Route>

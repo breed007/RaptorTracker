@@ -330,6 +330,8 @@ function runMigrations(db) {
 
   require('../services/trash').ensureTable(db);
   require('../middleware/idempotency').ensureTable(db);
+  require('../services/apiTokens').ensureTable(db);
+  require('../services/ingest').ensureColumns(db);
   require('../services/sampleTruck').ensureColumn(db);
 
   carryOverTypedMileage(db);

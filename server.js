@@ -57,6 +57,9 @@ const sampleRouter = require('./server/routes/sample');
 const logbookRouter = require('./server/routes/logbook');
 const mileageRouter = require('./server/routes/mileage');
 const analyticsRouter = require('./server/routes/analytics');
+const haRouter = require('./server/routes/ha');
+const apiTokensRouter = require('./server/routes/apiTokens');
+const { tokenGate } = require('./server/middleware/apiToken');
 const scheduler = require('./server/scheduler');
 
 const DATA_DIR = process.env.DATA_DIR || './data';
@@ -131,6 +134,12 @@ app.get('/api/health', (req, res) => {
   }
 });
 
+// Home Assistant and other machines with an API token. A bearer token can
+// reach only the routes in middleware/apiToken.js; tokenGate refuses it
+// everywhere else, and it never counts as a signed-in session.
+app.use(tokenGate);
+app.use('/api', haRouter);
+
 // Auth endpoints (no requireAuth guard)
 app.post('/api/auth/login', loginLimiter, login);
 app.post('/api/auth/logout', logout);
@@ -183,6 +192,7 @@ app.use('/api/sample', sampleRouter);
 app.use('/api/logbook', logbookRouter);
 app.use('/api/mileage', mileageRouter);
 app.use('/api/analytics', analyticsRouter);
+app.use('/api/api-tokens', apiTokensRouter);
 
 // An unknown API path is a 404 in JSON — not the app's HTML page with a 200,
 // which the client would try to parse as data.

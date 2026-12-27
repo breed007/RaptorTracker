@@ -129,7 +129,7 @@ export default function NotificationsSettings() {
         <div className="space-y-2 pt-1">
           <Toggle checked={settings.service} onChange={v => set('service', v)} label="Service interval reminders" hint="Overdue and due-soon maintenance." />
           <Toggle checked={settings.warranty} onChange={v => set('warranty', v)} label="Warranty reminders" hint="Expired and soon-to-expire vehicle and mod warranties." />
-          <Toggle checked={settings.compliance} onChange={v => set('compliance', v)} label="Registration, inspection & insurance" hint="Renewals and expirations for registration, inspection/emissions, and insurance." />
+          <Toggle checked={settings.compliance} onChange={v => set('compliance', v)} label="Registration, inspection & insurance" hint="Renewals and expirations for registration, inspection/emissions, insurance, and any stored document with an expiry date." />
         </div>
 
         <div>
