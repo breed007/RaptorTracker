@@ -38,7 +38,7 @@ const ShareBuild = lazyPage(() => import('./pages/ShareBuild'))
 const Recalls = lazyPage(() => import('./pages/Recalls'))
 
 function AppRoutes() {
-  const { user, authLoading, userVehicles, vehiclesLoaded, pageKey } = useApp()
+  const { user, authLoading, userVehicles, vehiclesLoaded, pageKey, selectedVehicleId } = useApp()
   const location = useLocation()
 
   if (authLoading) {
@@ -64,7 +64,10 @@ function AppRoutes() {
       {/* Inside Layout, so the sidebar and header stay put while a page loads. */}
       <PageBoundary path={location.pathname}>
       <Suspense fallback={<PageLoading />}>
-      <Routes key={pageKey}>
+      {/* Keyed on the truck too: switching trucks starts the page fresh, so an
+          open form, a half-loaded list, or a late reply for the previous truck
+          can't show up under the new one. */}
+      <Routes key={`${pageKey}:${selectedVehicleId ?? ''}`}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/garage" element={<Garage />} />
         <Route path="/vehicles" element={<Vehicles />} />
