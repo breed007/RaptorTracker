@@ -11,6 +11,8 @@ const { getDb } = require('../db');
 const { exportVehicle, importVehicle, isFormat3 } = require('../services/vehicleTransfer');
 const { localDate } = require('../lib/dates');
 const APP_VERSION = require('../../package.json').version;
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { asyncRoute } = require('../lib/asyncRoute');
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
 const router = express.Router();
@@ -56,12 +58,12 @@ const importUpload = multer({
   }),
   fileFilter: (req, file, cb) => {
     if (path.extname(file.originalname).toLowerCase() === '.zip') return cb(null, true);
-    cb(new Error('Only .zip files are accepted'), false);
+    cb(new UploadRejected('Only .zip files are accepted'), false);
   },
   limits: { fileSize: 500 * 1024 * 1024 },
 });
 
-router.post('/import', importUpload.single('file'), async (req, res) => {
+router.post('/import', importUpload.single('file'), asyncRoute(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
   const db = getDb();
@@ -233,13 +235,8 @@ router.post('/import', importUpload.single('file'), async (req, res) => {
   }
 
   res.status(201).json(importResult);
-});
+}));
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

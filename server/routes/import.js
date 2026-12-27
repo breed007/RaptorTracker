@@ -5,6 +5,7 @@ const { getDb } = require('../db');
 const { analyze, TYPES } = require('../services/csvImport');
 const appImport = require('../services/appImport');
 const { refreshCurrentMileage } = require('../services/odometer');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
 
 // CSVs are small; keep them in memory rather than littering the data dir.
 const upload = multer({
@@ -12,7 +13,7 @@ const upload = multer({
   limits: { fileSize: 25 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const ok = /\.(csv|txt)$/i.test(file.originalname);
-    cb(ok ? null : new Error('Please upload a .csv file'), ok);
+    cb(ok ? null : new UploadRejected('Please upload a .csv file'), ok);
   },
 });
 
@@ -185,11 +186,6 @@ function importFromApp(req, res, text, commit) {
   res.json({ committed: true, inserted: preview.validCount, ...preview });
 }
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

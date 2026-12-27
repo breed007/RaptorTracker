@@ -1,5 +1,6 @@
 const express = require('express');
 const { getDb } = require('../db');
+const { asyncRoute } = require('../lib/asyncRoute');
 const router = express.Router();
 
 // VIN position 10 (0-indexed) encodes model year
@@ -17,7 +18,7 @@ const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
  * GET /api/vin/:vin
  * Decode a VIN via NHTSA VPIC, match to a ref vehicle, return structured data.
  */
-router.get('/:vin', async (req, res) => {
+router.get('/:vin', asyncRoute(async (req, res) => {
   const vin = req.params.vin.toUpperCase().trim();
 
   if (!VIN_RE.test(vin)) {
@@ -140,6 +141,6 @@ router.get('/:vin', async (req, res) => {
     errorText,
     nhtsaAvailable: !!nhtsaData,
   });
-});
+}));
 
 module.exports = router;

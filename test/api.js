@@ -84,6 +84,28 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
       truthy(cookie, 'session cookie');
     });
 
+    // --- Upload error handler ---------------------------------------------
+    {
+      const multer = require('multer');
+      const { uploadErrors, UploadRejected } = require('../server/middleware/uploadErrors');
+      const run = (err) => {
+        const out = { status: null, passed: null };
+        const res = { status(c) { out.status = c; return this; }, json() { return this; } };
+        uploadErrors(err, {}, res, (e) => { out.passed = e; });
+        return out;
+      };
+      check('upload errors the owner can fix are a 400', () => {
+        eq(run(new multer.MulterError('LIMIT_FILE_SIZE')).status, 400, 'multer limit');
+        eq(run(new UploadRejected('Only image files are allowed')).status, 400, 'file type');
+      });
+      check('any other error in an upload router goes to the global handler', () => {
+        const dbErr = Object.assign(new Error('FOREIGN KEY constraint failed'), { code: 'SQLITE_CONSTRAINT_FOREIGNKEY' });
+        const out = run(dbErr);
+        eq(out.status, null, 'answered by the upload handler');
+        eq(out.passed, dbErr, 'error passed on');
+      });
+    }
+
     // --- Fresh install has an empty garage ------------------------------
     r = await req('GET', '/api/user-vehicles');
     check('a fresh install has no vehicles', () => {
@@ -421,6 +443,7 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
         near(back.gallons, before.gallons, 0.001, 'gallons');
         if (before.ppg != null) near(back.ppg, before.ppg, 0.001, 'price per gallon');
       });
+
     }
 
     // --- Importing from Fuelly, Drivvo, and Simply Auto ----------------------

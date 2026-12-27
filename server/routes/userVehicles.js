@@ -9,6 +9,7 @@ const { jsonList, jsonObject } = require('../lib/json');
 const { detachUpload } = require('../services/uploads');
 const { refreshCurrentMileage } = require('../services/odometer');
 const { effectiveLayout, MIN_AMPS, MAX_AMPS } = require('../services/auxLayout');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
 const router = express.Router();
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
@@ -31,7 +32,7 @@ const vehiclePhotoUpload = multer({
     const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.heic'];
     const ext = path.extname(file.originalname).toLowerCase();
     if (allowed.includes(ext)) return cb(null, true);
-    cb(new Error('Only image files are allowed (JPEG, PNG, WEBP, TIFF, HEIC)'), false);
+    cb(new UploadRejected('Only image files are allowed (JPEG, PNG, WEBP, TIFF, HEIC)'), false);
   },
   limits: { fileSize: 20 * 1024 * 1024 }
 });
@@ -50,7 +51,7 @@ const stickerUpload = multer({
     const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.pdf'];
     const ext = path.extname(file.originalname).toLowerCase();
     if (allowed.includes(ext)) return cb(null, true);
-    cb(new Error('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), false);
+    cb(new UploadRejected('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), false);
   },
   limits: { fileSize: 50 * 1024 * 1024 }
 });
@@ -367,11 +368,6 @@ router.put('/:id/financing', (req, res) => {
   res.json(db.prepare('SELECT * FROM user_vehicles WHERE id = ?').get(req.params.id));
 });
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

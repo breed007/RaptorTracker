@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const { randomUUID: uuidv4 } = require('crypto');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
 const router = express.Router();
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
@@ -18,7 +19,7 @@ const fileFilter = (req, file, cb) => {
   const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
   const ext = path.extname(file.originalname).toLowerCase();
   if (allowed.includes(ext)) return cb(null, true);
-  cb(new Error('Only image files are allowed'), false);
+  cb(new UploadRejected('Only image files are allowed'), false);
 };
 
 const upload = multer({
@@ -40,11 +41,6 @@ router.post('/', upload.array('photos', 10), (req, res) => {
   res.json({ files });
 });
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

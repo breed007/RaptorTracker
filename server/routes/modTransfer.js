@@ -11,6 +11,8 @@ const { getDb } = require('../db');
 const { jsonList } = require('../lib/json');
 const units = require('../services/units');
 const { refreshCurrentMileage } = require('../services/odometer');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
+const { asyncRoute } = require('../lib/asyncRoute');
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
 const router = express.Router();
@@ -133,12 +135,12 @@ const importUpload = multer({
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     if (['.json', '.zip'].includes(ext)) return cb(null, true);
-    cb(new Error('Only .json or .zip files are accepted'), false);
+    cb(new UploadRejected('Only .json or .zip files are accepted'), false);
   },
   limits: { fileSize: 200 * 1024 * 1024 },
 });
 
-router.post('/import', importUpload.single('file'), async (req, res) => {
+router.post('/import', importUpload.single('file'), asyncRoute(async (req, res) => {
   const { vehicle_id } = req.query;
   if (!vehicle_id) return res.status(400).json({ error: 'vehicle_id required' });
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
@@ -262,13 +264,8 @@ router.post('/import', importUpload.single('file'), async (req, res) => {
 
   try { refreshCurrentMileage(db, Number(vehicle_id)); } catch (_) { /* non-fatal */ }
   res.json({ imported, skipped, duplicates, total: payload.mods.length });
-});
+}));
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

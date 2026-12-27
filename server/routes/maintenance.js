@@ -9,6 +9,7 @@ const { afterWrite } = require('../services/odometer');
 const trash = require('../services/trash');
 const { toNum, toInt } = require('../lib/parse');
 const { detachUpload } = require('../services/uploads');
+const { UploadRejected, uploadErrors } = require('../middleware/uploadErrors');
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || './data/uploads';
 const router = express.Router();
@@ -27,7 +28,7 @@ const attachmentUpload = multer({
     const allowed = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif', '.pdf'];
     const ext = path.extname(file.originalname).toLowerCase();
     if (allowed.includes(ext)) return cb(null, true);
-    cb(new Error('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), false);
+    cb(new UploadRejected('Only images (JPEG, PNG, WEBP, TIFF) and PDF files are allowed'), false);
   },
   limits: { fileSize: 20 * 1024 * 1024 },
 });
@@ -123,11 +124,6 @@ router.delete('/:id/attachments/:filename', (req, res) => {
   res.json({ attachments: updated });
 });
 
-router.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError || err.message) {
-    return res.status(400).json({ error: err.message });
-  }
-  next(err);
-});
+router.use(uploadErrors);
 
 module.exports = router;

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { getDb } = require('../db');
 const { jsonList } = require('../lib/json');
+const { asyncRoute } = require('../lib/asyncRoute');
 
 // NHTSA recalls are cataloged by base model (e.g. "F-150"), not the Raptor
 // trim, so map our stored model names down to what NHTSA expects.
@@ -62,7 +63,7 @@ async function fetchRecalls(make, model, year) {
 }
 
 // GET /api/recalls?vehicle_id=X
-router.get('/', async (req, res) => {
+router.get('/', asyncRoute(async (req, res) => {
   const { vehicle_id } = req.query;
   if (!vehicle_id) return res.status(400).json({ error: 'vehicle_id required' });
 
@@ -111,7 +112,7 @@ router.get('/', async (req, res) => {
   } catch (err) {
     res.json({ ...base, recalls: [], counts: { review: 0, applies: 0, fixed: 0, not_applicable: 0 }, activeCount: 0, dismissedCount: 0, error: `Recall lookup failed: ${err.message}` });
   }
-});
+}));
 
 // PUT /api/recalls/state — triage one recall for this truck:
 //   'applies'        confirmed by VIN check; urgent until it's logged as fixed
