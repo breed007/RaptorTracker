@@ -8,12 +8,17 @@ a Raspberry Pi, and your records stay there.
 > [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="The dashboard for a sample 2022 F-150 Raptor: what needs attention, what's coming up, and spend by category" width="100%" />
+  <img src="docs/screenshots/mockup.png" alt="RaptorTracker in a browser and on a phone: the dashboard for a sample 2022 F-150 Raptor in the Baja Light theme, and Quick Add in Baja Dark saving a fill-up with no signal" width="100%" />
 </p>
 
 <p align="center">
   <img src="docs/screenshots/aux-panel.png" alt="The AUX panel: each upfitter switch with its fuse rating, what it powers, and remaining headroom" width="49%" />
   <img src="docs/screenshots/fuel-log.png" alt="The fuel log: average economy against the EPA rating, and economy over time" width="49%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/baja-dark.png" alt="The fuel log in the Baja Dark theme" width="49%" />
+  <img src="docs/screenshots/integrations.png" alt="Settings, Integrations: a Home Assistant token that can send odometer readings and read the maintenance summary" width="49%" />
 </p>
 
 ---
