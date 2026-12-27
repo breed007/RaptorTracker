@@ -58,6 +58,8 @@ const worse = (a, b) => (a == null ? b : b == null ? a : RANK[a] <= RANK[b] ? a 
  *   worse status wins; on a tie, whichever comes first at the vehicle's usual
  *   pace (milesPerDay), or time when the pace isn't known.
  */
+const round1 = (n) => Math.round(n * 10) / 10;
+
 function dueStatus(interval, currentMileage, { today = localDate(), units = getUnits(), milesPerDay = null } = {}) {
   const out = {
     status: 'unknown', basis: null,
@@ -66,8 +68,10 @@ function dueStatus(interval, currentMileage, { today = localDate(), units = getU
   };
 
   if (interval.interval_miles && interval.last_mileage != null && currentMileage != null) {
-    out.due_at_mileage = interval.last_mileage + interval.interval_miles;
-    out.miles_left = out.due_at_mileage - currentMileage;
+    // Rounded to 0.1: after a units switch the stored values carry float
+    // noise (498.8999999999942) that would reach Home Assistant as-is.
+    out.due_at_mileage = round1(interval.last_mileage + interval.interval_miles);
+    out.miles_left = round1(out.due_at_mileage - currentMileage);
     const soon = Math.max(interval.interval_miles * DUE_SOON_SHARE, dueSoonFloor(units));
     out.mileage_status = out.miles_left <= 0 ? 'overdue' : out.miles_left <= soon ? 'due_soon' : 'ok';
   }

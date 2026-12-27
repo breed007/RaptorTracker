@@ -21,6 +21,7 @@ const { serveUploads } = require('./server/services/uploads');
 const { SqliteSessionStore } = require('./server/services/sessionStore');
 const { securityHeaders } = require('./server/middleware/securityHeaders');
 const { idempotency } = require('./server/middleware/idempotency');
+const { unitsGuard } = require('./server/middleware/unitsGuard');
 const { originCheck } = require('./server/middleware/originCheck');
 const vehiclesRouter = require('./server/routes/vehicles');
 const userVehiclesRouter = require('./server/routes/userVehicles');
@@ -183,6 +184,7 @@ app.use('/api', requireAuth);
 // Entries queued on a phone without a signal are replayed with an
 // Idempotency-Key, so a second send returns the first answer instead of a
 // duplicate row.
+app.use('/api', unitsGuard());
 app.use('/api', idempotency());
 app.use('/api/vehicles', vehiclesRouter);
 app.use('/api/user-vehicles', userVehiclesRouter);

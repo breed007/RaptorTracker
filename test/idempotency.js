@@ -125,6 +125,14 @@ function eq(actual, expected, what) {
       eq(db.prepare("SELECT COUNT(*) AS n FROM idempotency_keys WHERE key = 'old'").get().n, 0, 'old keys');
     });
 
+    const stale = await req('POST', '/api/fuel', { ...fill, odometer: 2600 }, { 'Idempotency-Key': crypto.randomUUID(), 'X-RaptorTracker-Units': 'km/l' });
+    check('an entry saved in other units is refused, not stored', () => {
+      eq(stale.status, 422, 'status');
+      eq(db.prepare('SELECT COUNT(*) AS n FROM fuel_log WHERE user_vehicle_id = ? AND odometer = 2600').get(vid).n, 0, 'rows');
+    });
+    const same = await req('POST', '/api/fuel', { ...fill, odometer: 2700 }, { 'Idempotency-Key': crypto.randomUUID(), 'X-RaptorTracker-Units': 'mi/gal' });
+    check('an entry saved in the current units goes through', () => eq(same.status < 300, true, `status ${same.status}`));
+
     cookie = '';
     const anon = await req('POST', '/api/fuel', fill, { 'Idempotency-Key': key });
     check('a replay without a session is still refused', () => eq(anon.status, 401, 'status'));

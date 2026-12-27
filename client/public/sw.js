@@ -122,12 +122,16 @@ async function replayOutbox() {
   const entries = (await outboxTx(db, 'readonly', s => s.getAll())) || [];
   const notes = [];
   for (const entry of entries.sort((a, b) => a.createdAt - b.createdAt)) {
+    if (entry.rejected) continue; // waits for the owner to retry or discard it
     let res;
     try {
       res = await fetch(entry.url, {
         method: entry.method,
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': entry.id },
+        headers: Object.assign(
+          { 'Content-Type': 'application/json', 'Idempotency-Key': entry.id },
+          entry.units ? { 'X-RaptorTracker-Units': `${entry.units.distance}/${entry.units.volume}` } : {},
+        ),
         body: JSON.stringify(entry.body),
       });
     } catch (_) {
@@ -140,7 +144,9 @@ async function replayOutbox() {
       await outboxTx(db, 'readwrite', s => s.delete(entry.id));
     } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 409 && res.status !== 429) {
       const body = await res.json().catch(() => ({}));
-      await outboxTx(db, 'readwrite', s => s.put({ ...entry, attempts: (entry.attempts || 0) + 1, lastError: body.error || `Refused (${res.status})` }));
+      // Marked rejected like the page's queue does, so it waits for the owner
+      // instead of being sent again on every sync.
+      await outboxTx(db, 'readwrite', s => s.put({ ...entry, attempts: (entry.attempts || 0) + 1, rejected: true, lastError: body.error || `Refused (${res.status})` }));
     }
   }
   const clients = await self.clients.matchAll({ includeUncontrolled: true });

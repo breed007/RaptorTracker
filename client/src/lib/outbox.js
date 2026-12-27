@@ -7,6 +7,7 @@
 // server turns a second send of the same entry into a no-op.
 import { toast } from './toast'
 import { reach, NetworkError } from './bootCache'
+import { currentUnits } from './units'
 
 const DB_NAME = 'raptortracker-outbox'
 const STORE = 'entries'
@@ -71,9 +72,17 @@ function uuid() {
 function send(entry) {
   return reach(entry.url, {
     method: entry.method,
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': entry.id },
+    headers: unitHeaders(entry, { 'Content-Type': 'application/json', 'Idempotency-Key': entry.id }),
     body: JSON.stringify(entry.body),
   }, SEND_TIMEOUT_MS)
+}
+
+// An entry remembers the units it was typed in. If the owner switches units
+// before it's sent, the server refuses it (422) instead of storing miles as
+// kilometers, and it waits in the list for the owner to re-enter it.
+function unitHeaders(entry, headers) {
+  if (entry.units) headers['X-RaptorTracker-Units'] = `${entry.units.distance}/${entry.units.volume}`
+  return headers
 }
 
 let persistAsked = false
@@ -96,7 +105,8 @@ const signInNeeded = () => window.dispatchEvent(new CustomEvent('raptortracker:a
  * phone, or { error } when the server refused it (nothing is queued then).
  */
 export async function submit({ url, method = 'POST', body, vehicleId, label }) {
-  const entry = { id: uuid(), url, method, body, vehicleId, label, createdAt: Date.now(), attempts: 0, lastError: null }
+  const { distance, volume } = currentUnits().raw
+  const entry = { id: uuid(), url, method, body, vehicleId, label, units: { distance, volume }, createdAt: Date.now(), attempts: 0, lastError: null }
   if (navigator.onLine === false) { await queue(entry); return { queued: true } }
   let res
   try {
