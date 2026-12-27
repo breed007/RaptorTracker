@@ -120,6 +120,25 @@ try {
     if (amps({ model_year: 2012, aux_fuse_overrides: '{"4":20}' }) !== '30/30/15/20') throw new Error('override not applied');
   });
 
+  check('NHTSA report dates (day first) become ISO dates', () => {
+    const { nhtsaDate } = require('../server/routes/recalls');
+    const cases = [
+      ['16/12/2021', '2021-12-16'], // campaign 21V986000
+      ['03/04/2020', '2020-04-03'],
+      ['1/2/2023', '2023-02-01'],
+      ['2022-07-09', '2022-07-09'],
+      ['2022-07-09T00:00:00', '2022-07-09'],
+      ['31/02/2021', null],
+      ['12/31/2021', null],
+      ['', null],
+      [undefined, null],
+    ];
+    for (const [raw, want] of cases) {
+      const got = nhtsaDate(raw);
+      if (got !== want) throw new Error(`${JSON.stringify(raw)} -> ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+    }
+  });
+
   check('NHTSA component names read as titles', () => {
     const { humanizeComponent: h } = require('../server/routes/recalls');
     const cases = [
