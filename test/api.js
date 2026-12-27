@@ -444,6 +444,18 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
         if (before.ppg != null) near(back.ppg, before.ppg, 0.001, 'price per gallon');
       });
 
+      // A double-click: two overlapping switches must convert once, not twice.
+      const [first, second] = await Promise.all([
+        req('PUT', '/api/settings/units', { distance: 'km' }),
+        req('PUT', '/api/settings/units', { distance: 'km' }),
+      ]);
+      check('two overlapping unit switches convert the odometer once', () => {
+        eq(first.status, 200, 'first status'); eq(second.status, 200, 'second status');
+        eq([first.body.converted > 0, second.body.converted > 0].filter(Boolean).length, 1, 'switches that converted');
+        const near = (a, b, tol, w) => { if (Math.abs(a - b) > tol) throw new Error(`${w}: ${a} vs ${b}`); };
+        near(snap().mileage, before.mileage * 1.609344, 0.05, 'odometer in km');
+      });
+      await req('PUT', '/api/settings/units', { distance: 'mi' });
     }
 
     // --- Importing from Fuelly, Drivvo, and Simply Auto ----------------------
