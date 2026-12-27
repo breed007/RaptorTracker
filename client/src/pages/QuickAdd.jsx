@@ -85,6 +85,14 @@ export default function QuickAdd() {
     })).catch(() => {})
   }, [tab, selectedVehicleId])
 
+  // A mod or service picked for the previous truck isn't one of this truck's.
+  useEffect(() => { setCap(c => (c.targetId ? { ...c, targetId: '' } : c)) }, [selectedVehicleId])
+
+  // Free the preview image when the page goes away.
+  const previewRef = useRef(null)
+  previewRef.current = cap.preview
+  useEffect(() => () => { if (previewRef.current) URL.revokeObjectURL(previewRef.current) }, [])
+
   const setCapField = (k, v) => setCap(c => ({ ...c, [k]: v }))
 
   const onCapturePick = (e) => {
@@ -198,6 +206,8 @@ export default function QuickAdd() {
         {TABS.map(t => (
           <button
             key={t.id}
+            type="button"
+            aria-pressed={tab === t.id}
             onClick={() => { setTab(t.id); setMsg(null) }}
             className={`flex-1 px-3 py-2.5 text-sm font-medium rounded-md transition-colors ${
               tab === t.id ? 'bg-raptor-card text-raptor-primary border border-raptor-border shadow-sm' : 'text-raptor-secondary'
