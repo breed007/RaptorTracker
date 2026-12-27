@@ -62,6 +62,9 @@ receipts. **Service intervals** (oil every 5,000 miles or 6 months, and so on) d
 and the forecast. **Load Ford Factory Defaults** adds Ford's intervals for your generation as a starting
 point.
 
+If Home Assistant knows your odometer (from FordPass, FordConnect, or an OBD dongle), it can keep
+the mileage current for you. See the [Home Assistant guide](home-assistant.md).
+
 ### Mods and the AUX panel
 
 Each mod has a status (Researching, Ordered, In Transit, Installed, Removed), cost, photos, and
@@ -122,7 +125,13 @@ and Simply Auto are recognized automatically; the preview shows what will be add
 is saved, and records you already have are skipped.
 
 **Notifications** sends a daily digest of what's due by email (needs SMTP settings in `.env`), a
-Discord or Slack webhook, or both.
+Discord or Slack webhook, or both. Registration, inspection, and insurance dates count, and so does
+any document in the vault with an expiry date.
+
+**Integrations** creates tokens for Home Assistant. With one, Home Assistant can send your
+odometer whenever it changes and read what service is due for its dashboards. Each token is shown
+once, can be revoked here, and can't reach anything else in the app. The
+[Home Assistant guide](home-assistant.md) has the setup and copy-paste YAML.
 
 **Account** changes your password. **Trash** restores or permanently deletes deleted records.
 
