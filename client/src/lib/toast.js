@@ -27,6 +27,13 @@ export function watchForOdometerWarnings() {
   window.fetch = async (input, init = {}) => {
     const res = await original(input, init)
     const method = (init.method || 'GET').toUpperCase()
+    // A failed delete used to fail silently on most pages. Say so here, once,
+    // unless the caller shows its own message (reportErrors: false).
+    if (method === 'DELETE' && !res.ok && init.reportErrors !== false) {
+      res.clone().json().catch(() => ({})).then(body => {
+        toast((body && body.error) || 'Could not delete that. Check the connection and try again.', { tone: 'error' })
+      })
+    }
     if (method !== 'GET' && (res.headers.get('content-type') || '').includes('application/json')) {
       res.clone().json().then(body => {
         if (body && body.odometerWarning) toast(body.odometerWarning, { tone: 'warning', duration: 12000 })

@@ -86,7 +86,7 @@ function VehiclePhotoModal({ vehicle, onClose, onRefresh }) {
   const handleRemove = async (photoPath) => {
     const filename = photoPath.split('/').pop()
     try {
-      const res = await fetch(`/api/user-vehicles/${vehicle.id}/photos/${filename}`, { method: 'DELETE' })
+      const res = await fetch(`/api/user-vehicles/${vehicle.id}/photos/${filename}`, { method: 'DELETE', reportErrors: false })
       if (!res.ok) { const d = await res.json(); setError(d.error || 'Remove failed') }
       else await onRefresh()
     } catch { setError('Remove failed') }
@@ -1092,7 +1092,7 @@ export default function Garage() {
                 </div>
                 <div>
                   <span className="text-raptor-primary font-semibold">
-                    ${parseFloat(v.total_spend || 0).toLocaleString()}
+                    {currentUnits().money0(v.total_spend || 0)}
                   </span>
                   <span className="text-raptor-muted ml-1">installed</span>
                 </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import { toast } from '../lib/toast'
 
 const STATUS_COLORS = {
   Installed:   'border-green-500 bg-green-50 dark:border-green-700 dark:bg-green-900/20',
@@ -22,7 +23,9 @@ export default function AuxPanel() {
   const { selectedVehicleId, selectedVehicle } = useApp()
   const [mods, setMods] = useState([])
   const [auxLayout, setAuxLayout] = useState([])
-  const [auxCount, setAuxCount] = useState(0)
+  // null until the vehicle's layout is known, so the "no AUX panel" card
+  // doesn't flash on every visit.
+  const [auxCount, setAuxCount] = useState(null)
   const [reclaiming, setReclaiming] = useState(null) // switch_number being reclaimed/restored
   const [capacity, setCapacity] = useState(null)
   const [editingFuses, setEditingFuses] = useState(false)
@@ -33,7 +36,7 @@ export default function AuxPanel() {
   useEffect(() => {
     if (!selectedVehicle) return
     setAuxLayout(selectedVehicle.aux_switch_layout || [])
-    setAuxCount(selectedVehicle.aux_switch_count || 0)
+    if (selectedVehicle.aux_switch_count != null) setAuxCount(selectedVehicle.aux_switch_count)
   }, [selectedVehicle])
 
   // Always refetch mods AND the vehicle layout on mount / vehicle change.
@@ -94,10 +97,15 @@ export default function AuxPanel() {
         body: JSON.stringify({ switch_number: switchNumber, reclaim }),
       })
       if (res.ok) {
-        // Refetch the layout so the slot reflects the authoritative state
-        const v = await fetch(`/api/user-vehicles/${selectedVehicleId}`).then(r => r.ok ? r.json() : null)
-        if (v) setAuxLayout(v.aux_switch_layout || [])
+        // Refetch the layout and the capacity summary, whose free and in-use
+        // counts change with the slot.
+        reload()
+      } else {
+        const d = await res.json().catch(() => ({}))
+        toast(d.error || 'Could not change that switch.', { tone: 'error' })
       }
+    } catch {
+      toast('Could not change that switch. Check the connection and try again.', { tone: 'error' })
     } finally {
       setReclaiming(null)
     }
@@ -112,6 +120,8 @@ export default function AuxPanel() {
     )
   }
 
+  if (auxCount === null) return null
+
   if (auxCount === 0) {
     return (
       <div className="space-y-5">
@@ -120,8 +130,8 @@ export default function AuxPanel() {
           <div className="text-4xl mb-3">⚡</div>
           <div className="text-raptor-primary font-semibold mb-2">No AUX Panel on This Vehicle</div>
           <p className="text-raptor-secondary text-sm">
-            Gen 1 SVT Raptor (2010–2014) does not have an overhead AUX switch panel.
-            The AUX switch panel was introduced with the Gen 2 F-150 Raptor in 2017.
+            {selectedVehicle?.generation ? `The ${selectedVehicle.generation} ` : 'This truck '}
+            doesn&apos;t have Ford&apos;s overhead AUX switch panel, so there are no upfitter switches to plan.
           </p>
         </div>
       </div>
@@ -158,7 +168,7 @@ export default function AuxPanel() {
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-500"></span>Ordered</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500"></span>In Transit</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-gray-400"></span>Available</span>
-        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500"></span>Factory Use (tap to reclaim)</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full border-2 border-amber-500" aria-hidden="true"></span>Factory Use (tap to reclaim)</span>
       </div>
 
       {/* Electrical capacity planning */}
@@ -279,7 +289,7 @@ export default function AuxPanel() {
 
           const dotClass = assignedMod
             ? STATUS_DOT[assignedMod.status]
-            : slot.factory_used ? 'bg-amber-500' : 'bg-gray-300 dark:bg-gray-700'
+            : slot.factory_used ? 'border-2 border-amber-500' : 'bg-gray-300 dark:bg-gray-700'
 
           const Header = (
             <div className="flex items-center justify-between mb-2">

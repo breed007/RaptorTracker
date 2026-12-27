@@ -625,7 +625,7 @@ export default function Maintenance() {
   const handleRemoveAttachment = async (recordId, filename) => {
     setAttachError('')
     try {
-      const res = await fetch(`/api/maintenance/${recordId}/attachments/${filename}`, { method: 'DELETE' })
+      const res = await fetch(`/api/maintenance/${recordId}/attachments/${filename}`, { method: 'DELETE', reportErrors: false })
       if (!res.ok) { const d = await res.json(); setAttachError(d.error || 'Remove failed') }
       else fetchRecords()
     } catch {
