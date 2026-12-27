@@ -1070,6 +1070,8 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
       await zip.finalize(); await done;
       const lfd = new FormData();
       lfd.append('file', new Blob([Buffer.concat(chunks)], { type: 'application/zip' }), 'legacy.zip');
+      // Old exports are in miles; a metric install must convert them.
+      await req('PUT', '/api/settings/units', { distance: 'km' });
       const lr = await fetch(`${base}/api/user-vehicles/import`, { method: 'POST', body: lfd, headers: { Cookie: cookie } });
       const lb = await lr.json();
       check('an export from an earlier version still imports', () => {
@@ -1077,7 +1079,16 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
         truthy(lb.vehicleId || lb.vehicle_id || lb.id, 'new vehicle id');
       });
       const legacyId = lb.vehicleId || lb.vehicle_id || lb.id;
-      if (legacyId) await req('DELETE', `/api/user-vehicles/${legacyId}`);
+      if (legacyId) {
+        const service = (await req('GET', `/api/maintenance?vehicle_id=${legacyId}`)).body[0];
+        const truck = (await req('GET', `/api/user-vehicles/${legacyId}`)).body;
+        check('a legacy import converts miles to the install\'s units and sets the odometer', () => {
+          eq(service.mileage, 19312.1, 'service mileage in km');
+          eq(truck.current_mileage, 19312.1, 'current mileage from the imported service');
+        });
+        await req('DELETE', `/api/user-vehicles/${legacyId}`);
+      }
+      await req('PUT', '/api/settings/units', { distance: 'mi' });
     }
 
     // --- Cascade: removing the truck removes its records -------------------
