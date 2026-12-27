@@ -329,6 +329,8 @@ function runMigrations(db) {
   require('../reference/auxLayouts').syncReferenceAux(db);
 
   require('../services/trash').ensureTable(db);
+  require('../services/apiTokens').ensureTable(db);
+  require('../services/ingest').ensureColumns(db);
   require('../services/sampleTruck').ensureColumn(db);
 
   carryOverTypedMileage(db);

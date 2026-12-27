@@ -14,6 +14,7 @@
     "db:init": "node server/db/init.js",
     "test": "node test/smoke.js",
     "test:api": "node test/api.js",
+    "test:ha": "node test/ha.js",
     "test:upgrade": "node test/upgrade.js",
     "test:security": "node test/security.js",
     "test:e2e": "playwright test",

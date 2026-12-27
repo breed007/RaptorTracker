@@ -49,6 +49,9 @@ jobs:
       - name: API tests (routes, auth, cross-record behavior)
         run: npm run test:api
 
+      - name: Home Assistant tests (API tokens, ingest, summary, due dates)
+        run: npm run test:ha
+
       # Needs full history: it rebuilds each released tag's schema and migrates
       # it forward, so a shallow clone would find no tags to test against.
       - name: Upgrade tests (every released tag -> HEAD)
