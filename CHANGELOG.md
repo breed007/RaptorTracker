@@ -44,7 +44,8 @@ set of security and data problems found in a review after 1.0.
   discarded. A replay is never saved twice.
 - The app opens from its last good load when the server can't be reached, rather than showing the
   sign-in page. Opening it offline needs HTTPS.
-- Photos still need a connection.
+- Photos still need a connection. An entry saved before a units switch isn't sent in the wrong
+  units; it waits in the list for you to enter it again.
 
 ### Themes
 
