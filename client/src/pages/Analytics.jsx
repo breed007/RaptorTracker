@@ -5,6 +5,7 @@ import {
 } from 'chart.js'
 import { Line } from 'react-chartjs-2'
 import { useApp } from '../context/AppContext'
+import { useThemeTokens } from '../lib/themeTokens'
 import { currentUnits } from '../lib/units'
 import StatsCard from '../components/StatsCard'
 
@@ -22,6 +23,7 @@ const EMPTY = { date: '', odometer: '', note: '' }
 
 export default function Analytics() {
   const { selectedVehicleId } = useApp()
+  const theme = useThemeTokens()
   const [data, setData] = useState(null)
   const [readings, setReadings] = useState([])
   const [loading, setLoading] = useState(false)
@@ -75,12 +77,11 @@ export default function Analytics() {
   }
 
   const trend = data?.mileageTrend || []
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--rl-accent').trim() || '#f97316'
   const chartData = {
     labels: trend.map(p => p.date),
     datasets: [{
       data: trend.map(p => p.odometer),
-      borderColor: accent, backgroundColor: accent + '22',
+      borderColor: theme.accent, backgroundColor: theme.accentFill,
       borderWidth: 2, pointRadius: 2, fill: true, tension: 0.2,
     }],
   }
@@ -88,8 +89,8 @@ export default function Analytics() {
     responsive: true, maintainAspectRatio: false,
     plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => currentUnits().fmtDist(c.parsed.y) } } },
     scales: {
-      x: { ticks: { color: '#9ca3af', font: { size: 10 }, maxTicksLimit: 8 }, grid: { display: false } },
-      y: { ticks: { color: '#9ca3af', font: { size: 10 }, callback: v => new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(v) }, grid: { color: '#ffffff10' } },
+      x: { ticks: { color: theme.tick, font: { size: 10 }, maxTicksLimit: 8 }, grid: { display: false } },
+      y: { ticks: { color: theme.tick, font: { size: 10 }, callback: v => new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(v) }, grid: { color: theme.grid } },
     },
   }
 

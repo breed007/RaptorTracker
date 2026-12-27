@@ -1,7 +1,7 @@
 // An owner's first session, start to finish. The tests run in order against
 // one install, the way a person would use it.
 const { test, expect } = require('@playwright/test');
-const { signIn, expectAccessible } = require('./helpers');
+const { signIn, expectAccessible, THEME_MODES, useTheme } = require('./helpers');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -157,13 +157,42 @@ test('the vehicle history report downloads as a PDF', async ({ page }) => {
   await expectAccessible(page, 'reports');
 });
 
-test('every main page passes the accessibility check in dark mode', async ({ page }) => {
+// The contrast check runs on every theme, in each mode it offers.
+for (const [theme, dark] of THEME_MODES) {
+  const mode = dark ? 'dark' : 'light';
+  test(`every main page passes the accessibility check in ${theme} (${mode})`, async ({ page }) => {
+    await signIn(page);
+    await useTheme(page, theme, dark);
+    for (const path of ['/', '/aux', '/fuel', '/maintenance', '/mods', '/garage', '/settings', '/settings/backups']) {
+      await page.goto(path);
+      await page.locator('main h1').first().waitFor();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('html')).toHaveClass(dark ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+      await expectAccessible(page, `${path} (${theme}, ${mode})`);
+    }
+    // The sidebar's theme picker, open.
+    await page.goto('/');
+    const picker = page.getByRole('button', { name: 'Theme' }).first();
+    await picker.click();
+    await expect(picker).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('button', { name: 'Baja Light' }).first()).toHaveAttribute('aria-pressed', String(theme === 'baja-light'));
+    await expectAccessible(page, `theme picker (${theme}, ${mode})`);
+  });
+}
+
+test('a Baja theme hides the dark-mode toggle and colors the browser toolbar', async ({ page }) => {
   await signIn(page);
-  for (const path of ['/', '/maintenance', '/garage', '/settings/backups']) {
-    await page.goto(path);
-    await page.evaluate(() => document.documentElement.classList.add('dark'));
-    await expectAccessible(page, `${path} (dark)`);
-  }
+  await useTheme(page, 'baja-light', true);
+  // Baja Light stays light even when dark mode was on before.
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  await expect(page.getByRole('button', { name: /Dark Mode|Light Mode/ })).toHaveCount(0);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', /^#f8fafd$/i);
+  await page.getByRole('button', { name: 'Theme' }).first().click();
+  await page.getByRole('button', { name: 'Baja Dark' }).first().click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', /^#1b1c1d$/i);
+  // Back to the default for the tests that follow.
+  await useTheme(page, 'ford-racing', false);
 });
 
 test('a Home Assistant token is shown once, then can be revoked', async ({ page }) => {

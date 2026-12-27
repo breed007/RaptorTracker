@@ -5,6 +5,7 @@ import {
 } from 'chart.js'
 import { Line } from 'react-chartjs-2'
 import { useApp } from '../context/AppContext'
+import { useThemeTokens } from '../lib/themeTokens'
 import { currentUnits } from '../lib/units'
 import StatsCard from '../components/StatsCard'
 
@@ -32,6 +33,7 @@ const EMPTY_FIN = {
 
 export default function TCO() {
   const { selectedVehicleId } = useApp()
+  const theme = useThemeTokens()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -100,8 +102,8 @@ export default function TCO() {
     labels: (data?.timeline || []).map(t => t.month),
     datasets: [{
       data: (data?.timeline || []).map(t => t.cumulative),
-      borderColor: getComputedStyle(document.documentElement).getPropertyValue('--rl-accent').trim() || '#f97316',
-      backgroundColor: (getComputedStyle(document.documentElement).getPropertyValue('--rl-accent').trim() || '#f97316') + '22',
+      borderColor: theme.accent,
+      backgroundColor: theme.accentFill,
       borderWidth: 2, pointRadius: 2, fill: true, tension: 0.25,
     }],
   }
@@ -109,8 +111,8 @@ export default function TCO() {
     responsive: true, maintainAspectRatio: false,
     plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => money(c.parsed.y) } } },
     scales: {
-      x: { ticks: { color: '#9ca3af', font: { size: 10 } }, grid: { display: false } },
-      y: { ticks: { color: '#9ca3af', font: { size: 10 }, callback: v => currentUnits().moneyAxis(v) }, grid: { color: '#ffffff10' } },
+      x: { ticks: { color: theme.tick, font: { size: 10 } }, grid: { display: false } },
+      y: { ticks: { color: theme.tick, font: { size: 10 }, callback: v => currentUnits().moneyAxis(v) }, grid: { color: theme.grid } },
     },
   }
 

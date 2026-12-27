@@ -241,7 +241,8 @@ none of them carry your records:
 
 The release check can be turned off under **Settings → General**, or for the whole install with
 `UPDATE_CHECK=false`. Home Assistant isn't on this list because RaptorTracker never contacts it:
-Home Assistant calls in with a token. Separately, your browser loads fonts from Google Fonts when it opens the app.
+Home Assistant calls in with a token. Your browser loads nothing from other sites: the app's fonts
+are served by your own server.
 
 ---
 
@@ -322,5 +323,9 @@ With Docker, `docker compose down` stops it; add `-v` to delete the data volume 
 ## License
 
 [MIT](LICENSE). Fork it, change it, run it however you want.
+
+The bundled fonts aren't covered by the MIT license. Google Sans and Google Sans Code
+(`client/public/fonts/`, with their `OFL.txt`) and Inter, Barlow Condensed, and Roboto (installed
+from the `@fontsource` npm packages) are under the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 © 2026 [breed007](https://github.com/breed007)

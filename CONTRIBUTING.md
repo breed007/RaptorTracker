@@ -70,4 +70,6 @@ pressure goes into `COLUMNS` in `server/services/units.js`; the smoke test fails
 
 Keep each one to a single change, describe what it fixes and how you tested it, and include
 screenshots for anything visible. By submitting a pull request you agree that your contribution is
-licensed under the project's [MIT license](LICENSE).
+licensed under the project's [MIT license](LICENSE). Fonts are the exception: they're under the SIL
+Open Font License 1.1, so a new one needs that or a similar font license, with its license text
+alongside the files.

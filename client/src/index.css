@@ -2,6 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ─── Defaults every theme inherits ──────────────────────────
+   The first three themes share a dark sidebar, so the sidebar defaults are
+   white text on it. A theme with a light sidebar overrides them. */
+:root {
+  --rl-sidebar-text:          #FFFFFF;
+  --rl-sidebar-text-muted:    rgba(255,255,255,0.75);
+  --rl-sidebar-text-dim:      rgba(255,255,255,0.7);
+  --rl-sidebar-hover-bg:      rgba(255,255,255,0.1);
+  --rl-sidebar-hover-strong:  rgba(255,255,255,0.2);
+  --rl-sidebar-border:        rgba(255,255,255,0.1);
+  --rl-sidebar-border-strong: rgba(255,255,255,0.2);
+  --rl-sidebar-focus:         rgba(255,255,255,0.5);
+  --rl-sidebar-active-text:   #FFFFFF;
+  --rl-sidebar-option-bg:     #003478;
+  --rl-nav-radius:            0.5rem;
+  --rl-card-border:           var(--rl-border);
+  --rl-input-border:          var(--rl-border);
+  --rl-section-title:         var(--rl-accent-text, var(--rl-accent));
+  --rl-logo-bg:               #0f172a;
+  --rl-logo-mark:             #FF6B00;
+  --rl-theme-color:           var(--rl-sidebar-bg);
+  --rl-font-mono:             ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+}
+
 /* ─── Ford Racing (default theme) ─────────────────────────── */
 [data-theme="ford-racing"] {
   --rl-bg-base:     #F5F5F5;
@@ -106,6 +130,107 @@
   --rl-on-accent: #FFFFFF;
 }
 
+/* ─── Baja Light (always light) ───────────────────────────────
+   Material-style surfaces set in Google Sans: Ford blue for actions and
+   links, Raptor orange for highlights and charts. Orange is a fill under
+   dark text, or the darker #B04A00 when it has to be text on a light
+   surface (#FF6B00 on white is under 3:1). */
+[data-theme="baja-light"] {
+  --rl-bg-base:     #FFFFFF;
+  --rl-bg-card:     #F0F4F9;
+  --rl-bg-elevated: #E9EEF6;
+  --rl-bg-input:    #FFFFFF;
+  --rl-border:      #DDE3EA;
+  --rl-border-light:#E9EEF6;
+  --rl-card-border: transparent;
+  --rl-input-border:#747775;
+  --rl-text-primary:   #1F1F1F;
+  --rl-text-secondary: #444746;
+  --rl-text-muted:     #5F6368;
+  --rl-accent:      #003478;
+  --rl-accent-hover:#0B4BA0;
+  --rl-accent-text: #0562D2;
+  --rl-on-accent:   #FFFFFF;
+  --rl-ring-offset: #FFFFFF;
+  --rl-tonal:       #D8E2FF;
+  --rl-on-tonal:    #001A41;
+  --rl-highlight:   #FF6B00;
+  --rl-on-highlight:#1F1F1F;
+  --rl-section-title: #B04A00;
+  --rl-chart-accent:  #D35400;
+  --rl-chart-accent-hover: #B04A00;
+  --rl-sidebar-bg:          #F8FAFD;
+  --rl-sidebar-text:        #1F1F1F;
+  --rl-sidebar-text-muted:  #444746;
+  --rl-sidebar-text-dim:    #5F6368;
+  --rl-sidebar-hover-bg:    #E9EEF6;
+  --rl-sidebar-hover-strong:#DDE3EA;
+  --rl-sidebar-border:      #E3E8EE;
+  --rl-sidebar-border-strong:#C4C7C5;
+  --rl-sidebar-focus:       #0562D2;
+  --rl-sidebar-active-bg:   #D8E2FF;
+  --rl-sidebar-active-text: #001A41;
+  --rl-sidebar-option-bg:   #FFFFFF;
+  --rl-logo-bg:     #003478;
+  --rl-theme-color: #F8FAFD;
+  --rl-shadow:      0 1px 3px rgba(60,64,67,.15), 0 4px 16px rgba(60,64,67,.08);
+  color-scheme: light;
+}
+
+/* ─── Baja Dark (always dark) ─────────────────────────────────
+   The same layout on Material's dark surfaces. Ford blue becomes a light
+   tonal blue, which reads on dark; Raptor orange stays bright. */
+[data-theme="baja-dark"] {
+  --rl-bg-base:     #131314;
+  --rl-bg-card:     #1E1F20;
+  --rl-bg-elevated: #282A2C;
+  --rl-bg-input:    #131314;
+  --rl-border:      #3C4043;
+  --rl-border-light:#333537;
+  --rl-card-border: transparent;
+  --rl-input-border:#8E918F;
+  --rl-text-primary:   #E3E3E3;
+  --rl-text-secondary: #C4C7C5;
+  --rl-text-muted:     #9AA0A6;
+  --rl-accent:      #ADC6FF;
+  --rl-accent-hover:#D8E2FF;
+  --rl-accent-text: #ADC6FF;
+  --rl-on-accent:   #002E69;
+  --rl-ring-offset: #131314;
+  --rl-tonal:       #00458F;
+  --rl-on-tonal:    #D8E2FF;
+  --rl-highlight:   #FF8C3A;
+  --rl-on-highlight:#1F1F1F;
+  --rl-section-title: #FF9A52;
+  --rl-chart-accent:  #FF8C3A;
+  --rl-chart-accent-hover: #FFB68A;
+  --rl-sidebar-bg:          #1B1C1D;
+  --rl-sidebar-text:        #E3E3E3;
+  --rl-sidebar-text-muted:  #C4C7C5;
+  --rl-sidebar-text-dim:    #9AA0A6;
+  --rl-sidebar-hover-bg:    #282A2C;
+  --rl-sidebar-hover-strong:#333537;
+  --rl-sidebar-border:      #2C2E30;
+  --rl-sidebar-border-strong:#5F6368;
+  --rl-sidebar-focus:       #ADC6FF;
+  --rl-sidebar-active-bg:   #00458F;
+  --rl-sidebar-active-text: #D8E2FF;
+  --rl-sidebar-option-bg:   #1B1C1D;
+  --rl-logo-bg:     #003478;
+  --rl-theme-color: #1B1C1D;
+  --rl-shadow:      0 1px 3px rgba(0,0,0,.5), 0 8px 28px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+
+[data-theme^="baja"] {
+  --rl-font-sans:   'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --rl-font-display:'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --rl-font-mono:   'Google Sans Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --rl-radius:      12px;
+  --rl-radius-card: 20px;
+  --rl-nav-radius:  999px;
+}
+
 /* ─── Font overrides — outside @layer, wins over Tailwind base ─ */
 body { font-family: var(--rl-font-sans); }
 .font-display, .page-title { font-family: var(--rl-font-display); }
@@ -180,7 +305,7 @@ body { font-family: var(--rl-font-sans); }
     border-radius: var(--rl-radius, 0.5rem);
     color: var(--rl-text-primary);
     background-color: var(--rl-bg-input);
-    border: 1px solid var(--rl-border);
+    border: 1px solid var(--rl-input-border);
     transition: border-color 150ms;
     outline: none;
   }
@@ -193,7 +318,7 @@ body { font-family: var(--rl-font-sans); }
 
   .card {
     background-color: var(--rl-bg-card);
-    border: 1px solid var(--rl-border);
+    border: 1px solid var(--rl-card-border);
     border-radius: var(--rl-radius-card, 0.75rem);
   }
 
@@ -202,7 +327,7 @@ body { font-family: var(--rl-font-sans); }
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--rl-accent-text, var(--rl-accent));
+    color: var(--rl-section-title);
   }
 
   .label {
@@ -217,6 +342,72 @@ body { font-family: var(--rl-font-sans); }
     @apply font-bold text-2xl text-raptor-primary;
   }
 }
+
+/* ─── Baja: Material shapes and type ──────────────────────────
+   Pill buttons, large card radii, tonal fills in place of borders, weight
+   500 headings with slightly tight letter-spacing, sentence-case labels, and
+   a soft shadow only on hover. */
+[data-theme^="baja"] body { letter-spacing: 0.005em; }
+[data-theme^="baja"] .font-display,
+[data-theme^="baja"] .page-title { font-weight: 500; letter-spacing: -0.02em; }
+[data-theme^="baja"] :is(h1, h2, h3) { font-weight: 500; letter-spacing: -0.01em; }
+[data-theme^="baja"] .page-title { font-size: 1.75rem; line-height: 2.25rem; }
+
+[data-theme^="baja"] .btn-primary,
+[data-theme^="baja"] .btn-secondary,
+[data-theme^="baja"] .btn-danger {
+  border-radius: 999px;
+  font-weight: 500;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+  transition: background-color 150ms, box-shadow 150ms;
+}
+[data-theme^="baja"] .btn-secondary {
+  background-color: var(--rl-tonal);
+  color: var(--rl-on-tonal);
+  border-color: transparent;
+}
+[data-theme^="baja"] .btn-secondary:hover { background-color: var(--rl-tonal); }
+[data-theme^="baja"] :is(.btn-primary, .btn-secondary, .btn-danger):hover:not(:disabled) { box-shadow: var(--rl-shadow); }
+[data-theme^="baja"] :is(.btn-primary, .btn-secondary, .btn-danger):focus-visible {
+  box-shadow: 0 0 0 2px var(--rl-ring-offset), 0 0 0 4px var(--rl-accent-text);
+}
+
+[data-theme^="baja"] .section-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* Small all-caps labels (stat cards, table heads) read as sentence case. */
+[data-theme^="baja"] .uppercase:is(.tracking-wide, .tracking-wider, .tracking-widest) {
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* Toggle and chip buttons become pills; panels inside cards get Material's 12px corners. */
+[data-theme^="baja"] main button.rounded-lg,
+[data-theme^="baja"] main button.rounded-md { border-radius: 999px; }
+[data-theme^="baja"] .card :is(div, section, details, a).rounded-lg { border-radius: 12px; }
+[data-theme^="baja"] .status-badge.status-badge { border-radius: 999px; border-color: transparent; padding-left: 0.625rem; padding-right: 0.625rem; }
+[data-theme^="baja"] .input-field:focus { border-color: var(--rl-accent-text); box-shadow: 0 0 0 1px var(--rl-accent-text); }
+[data-theme^="baja"] main table thead th { font-weight: 500; }
+
+/* The bolt beside the wordmark shows only in themes that ask for it. */
+.wordmark-bolt { display: none; }
+[data-theme^="baja"] .wordmark { display: inline-flex; align-items: center; gap: 0.5rem; }
+[data-theme^="baja"] .wordmark-bolt {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0.2rem;
+  border-radius: 0.5rem;
+  background: var(--rl-logo-bg);
+  fill: var(--rl-logo-mark);
+  flex-shrink: 0;
+}
+/* Raptor orange as a fill: the callout edge and the phone's Quick Add button. */
+[data-theme^="baja"] .border-l-raptor-accent { border-left-color: var(--rl-highlight); }
+[data-theme^="baja"] .quick-add-fab { background-color: var(--rl-highlight); color: var(--rl-on-highlight); border-radius: 16px; }
 
 /* Printing a single card (the air-down card): everything else on the page is
    hidden, and the card prints in black on white whatever the theme. */

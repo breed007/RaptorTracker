@@ -233,6 +233,25 @@ try {
     if (problems.length) throw new Error(`\n    ${problems.slice(0, 15).join('\n    ')}`);
   });
 
+  // theme-init.js runs before the bundle and can't import the theme list, so
+  // it keeps a copy. A theme missing there, or forced differently, flashes the
+  // wrong colors on load.
+  check('every theme is known to theme-init.js, the stylesheet, and the e2e tests', () => {
+    const fs = require('fs'); const path = require('path');
+    const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+    const fromModule = [...read('client/src/lib/themes.js').matchAll(/id: '([\w-]+)'[^\n]*forced: (null|'light'|'dark')/g)].map(m => `${m[1]}=${m[2]}`);
+    const fromInit = [...read('client/public/theme-init.js').matchAll(/'([\w-]+)': (null|'light'|'dark')/g)].map(m => `${m[1]}=${m[2]}`);
+    if (fromModule.length < 2) throw new Error('could not read the theme list from themes.js');
+    if (fromModule.join() !== fromInit.join()) throw new Error(`themes.js has ${fromModule.join(', ')}; theme-init.js has ${fromInit.join(', ')}`);
+    const css = read('client/src/index.css');
+    const e2e = read('e2e/helpers.js');
+    for (const entry of fromModule) {
+      const id = entry.split('=')[0];
+      if (!css.includes(`[data-theme="${id}"]`)) throw new Error(`index.css has no [data-theme="${id}"] block`);
+      if (!e2e.includes(`['${id}',`)) throw new Error(`e2e/helpers.js THEME_MODES leaves out ${id}`);
+    }
+  });
+
   check('reference corrections reach an existing install', () => {
     const db = getDb();
     db.prepare("UPDATE vehicles SET horsepower = 700, torque = 645 WHERE model = 'F-150 Raptor' AND generation = 'Gen 3'").run();
