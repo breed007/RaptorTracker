@@ -6,7 +6,7 @@ import { useApp } from '../context/AppContext'
 function BoltMark() {
   return (
     <svg viewBox="0 0 512 512" className="w-12 h-12" aria-hidden="true">
-      <path d="M288 96 160 288h88l-24 128 128-192h-88z" fill="#FF6B00" />
+      <path d="M288 96 160 288h88l-24 128 128-192h-88z" style={{ fill: 'var(--rl-logo-mark)' }} />
     </svg>
   )
 }
@@ -50,7 +50,7 @@ export default function Login() {
         <div className="text-center mb-8">
           <div
             className="inline-flex items-center justify-center w-20 h-20 rounded-2xl mb-4"
-            style={{ backgroundColor: '#0f172a' }}
+            style={{ backgroundColor: 'var(--rl-logo-bg)' }}
           >
             <BoltMark />
           </div>

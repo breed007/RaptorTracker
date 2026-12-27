@@ -1,7 +1,8 @@
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import VehicleSelector from './VehicleSelector'
+import { THEMES, findTheme } from '../lib/themes'
 
 // Grouped navigation. Fifteen flat links had outgrown the sidebar; sections
 // give the app a shape you can scan instead of a wall of equal-weight rows.
@@ -56,46 +57,30 @@ const navGroups = [
   },
 ]
 
-const THEME_OPTIONS = [
-  {
-    id: 'ford-racing',
-    label: 'Ford Racing',
-    swatch: '#003478',
-    swatchDark: '#FF6B00',
-  },
-  {
-    id: 'fordraptorforum',
-    label: 'FRF Forum',
-    swatch: '#ba220a',
-    swatchDark: '#ba220a',
-  },
-  {
-    id: 'raptor-assault',
-    label: 'Raptor Assault',
-    swatch: '#ff0000',
-    swatchDark: '#ff0000',
-  },
-]
-
 export default function Nav({ onClose, onSearch }) {
   const { logout, darkMode, toggleDark, theme, setTheme, updateInfo } = useApp()
   const navigate = useNavigate()
   const [themeOpen, setThemeOpen] = useState(false)
+  // Nav renders twice (sidebar and phone drawer), so the id must be unique.
+  const themeListId = useId()
 
   const handleLogout = async () => {
     await logout()
     navigate('/login')
   }
 
-  const canToggleDark = theme !== 'fordraptorforum'
+  const canToggleDark = !findTheme(theme)?.forced
 
   return (
     <div className="flex flex-col h-full">
       {/* Wordmark */}
-      <div className="px-4 py-5 border-b border-white/10">
+      <div className="px-4 py-5 border-b border-raptor-sidebar-border">
         <div className="flex items-center justify-between">
-          <span className="font-display font-bold text-xl text-white tracking-wide">RaptorTracker</span>
-          <button onClick={onClose} aria-label="Close menu" className="lg:hidden text-white/75 hover:text-white">
+          <span className="wordmark font-display font-bold text-xl text-raptor-sidebar-text tracking-wide">
+            <svg viewBox="0 0 512 512" className="wordmark-bolt" aria-hidden="true"><path d="M288 96 160 288h88l-24 128 128-192h-88z" /></svg>
+            RaptorTracker
+          </span>
+          <button onClick={onClose} aria-label="Close menu" className="lg:hidden text-raptor-sidebar-muted hover:text-raptor-sidebar-text">
             <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -104,7 +89,7 @@ export default function Nav({ onClose, onSearch }) {
       </div>
 
       {/* Vehicle selector */}
-      <div className="px-3 py-3 border-b border-white/10">
+      <div className="px-3 py-3 border-b border-raptor-sidebar-border">
         <VehicleSelector />
       </div>
 
@@ -112,13 +97,13 @@ export default function Nav({ onClose, onSearch }) {
       <div className="px-2 pt-3">
         <button
           onClick={onSearch}
-          className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-white/70 hover:text-white hover:bg-white/10 border border-white/10 transition-colors"
+          className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-raptor-sidebar-dim hover:text-raptor-sidebar-text hover:bg-raptor-sidebar-hover border border-raptor-sidebar-border transition-colors"
         >
           <svg aria-hidden="true" className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
           </svg>
           <span className="flex-1 text-left">Search…</span>
-          <kbd className="text-xs border border-white/20 rounded px-1">⌘K</kbd>
+          <kbd className="text-xs border border-raptor-sidebar-border-strong rounded px-1">⌘K</kbd>
         </button>
       </div>
 
@@ -127,7 +112,7 @@ export default function Nav({ onClose, onSearch }) {
         {navGroups.map(({ group, items }) => (
           <div key={group || 'main'} className={group ? 'pt-3' : ''}>
             {group && (
-              <div className="px-3 pb-1 text-[0.65rem] font-semibold uppercase tracking-wider text-white/70">
+              <div className="px-3 pb-1 text-[0.65rem] font-semibold uppercase tracking-wider text-raptor-sidebar-dim">
                 {group}
               </div>
             )}
@@ -138,10 +123,10 @@ export default function Nav({ onClose, onSearch }) {
                 end={to === '/'}
                 onClick={onClose}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-100 ${
+                  `flex items-center gap-3 px-3 py-2.5 rounded-[var(--rl-nav-radius)] text-sm font-medium transition-colors duration-100 ${
                     isActive
-                      ? 'text-white'
-                      : 'text-white/75 hover:text-white hover:bg-white/10'
+                      ? 'text-raptor-sidebar-active'
+                      : 'text-raptor-sidebar-muted hover:text-raptor-sidebar-text hover:bg-raptor-sidebar-hover'
                   }`
                 }
                 style={({ isActive }) => isActive ? { backgroundColor: 'var(--rl-sidebar-active-bg)' } : {}}
@@ -157,13 +142,13 @@ export default function Nav({ onClose, onSearch }) {
       </nav>
 
       {/* Footer */}
-      <div className="px-2 py-3 border-t border-white/10 space-y-0.5">
+      <div className="px-2 py-3 border-t border-raptor-sidebar-border space-y-0.5">
 
         {updateInfo?.available && (
           <NavLink
             to="/settings"
             onClick={onClose}
-            className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-white bg-white/10 hover:bg-white/20 transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-raptor-sidebar-text bg-raptor-sidebar-hover hover:bg-raptor-sidebar-hover-strong transition-colors"
           >
             <span className="w-2 h-2 rounded-full bg-green-400 flex-shrink-0" aria-hidden="true" />
             <span className="flex-1 text-left">Version {updateInfo.latest} is out</span>
@@ -173,7 +158,9 @@ export default function Nav({ onClose, onSearch }) {
         {/* Theme picker toggle */}
         <button
           onClick={() => setThemeOpen(o => !o)}
-          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm text-white/75 hover:text-white hover:bg-white/10 transition-colors"
+          aria-expanded={themeOpen}
+          aria-controls={themeListId}
+          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm text-raptor-sidebar-muted hover:text-raptor-sidebar-text hover:bg-raptor-sidebar-hover transition-colors"
         >
           <svg aria-hidden="true" className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
@@ -185,22 +172,23 @@ export default function Nav({ onClose, onSearch }) {
         </button>
 
         {themeOpen && (
-          <div className="mx-1 mb-1 rounded-lg overflow-hidden border border-white/10">
-            {THEME_OPTIONS.map(t => (
+          <div id={themeListId} className="mx-1 mb-1 rounded-lg overflow-hidden border border-raptor-sidebar-border">
+            {THEMES.map(t => (
               <button
                 key={t.id}
+                aria-pressed={theme === t.id}
                 onClick={() => { setTheme(t.id); setThemeOpen(false) }}
-                className="flex items-center gap-2.5 w-full px-3 py-2 text-sm transition-colors hover:bg-white/10"
+                className="flex items-center gap-2.5 w-full px-3 py-2 text-sm transition-colors hover:bg-raptor-sidebar-hover"
               >
                 <span
-                  className="w-3.5 h-3.5 rounded-full flex-shrink-0 border border-white/20"
-                  style={{ background: darkMode ? t.swatchDark : t.swatch }}
+                  className="w-3.5 h-3.5 rounded-full flex-shrink-0 border border-raptor-sidebar-border-strong"
+                  style={{ background: darkMode && t.swatchDark ? t.swatchDark : t.swatch }}
                 />
-                <span className={theme === t.id ? 'text-white font-medium' : 'text-white/75'}>
+                <span className={theme === t.id ? 'text-raptor-sidebar-text font-medium' : 'text-raptor-sidebar-muted'}>
                   {t.label}
                 </span>
                 {theme === t.id && (
-                  <svg aria-hidden="true" className="w-3.5 h-3.5 text-white ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg aria-hidden="true" className="w-3.5 h-3.5 text-raptor-sidebar-text ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                   </svg>
                 )}
@@ -213,7 +201,7 @@ export default function Nav({ onClose, onSearch }) {
         {canToggleDark && (
           <button
             onClick={toggleDark}
-            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm text-white/75 hover:text-white hover:bg-white/10 transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm text-raptor-sidebar-muted hover:text-raptor-sidebar-text hover:bg-raptor-sidebar-hover transition-colors"
             title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
           >
             {darkMode ? (
@@ -231,7 +219,7 @@ export default function Nav({ onClose, onSearch }) {
 
         <button
           onClick={handleLogout}
-          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm text-white/75 hover:text-white hover:bg-white/10 transition-colors"
+          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm text-raptor-sidebar-muted hover:text-raptor-sidebar-text hover:bg-raptor-sidebar-hover transition-colors"
         >
           <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />

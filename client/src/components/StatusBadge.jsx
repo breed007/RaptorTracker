@@ -16,7 +16,7 @@ export default function StatusBadge({ status }) {
   const style = STATUS_STYLES[status] || STATUS_STYLES.Researching
   const label = STATUS_LABELS[status] || status
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${style}`}>
+    <span className={`status-badge inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${style}`}>
       {label}
     </span>
   )

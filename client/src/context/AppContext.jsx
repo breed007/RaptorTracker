@@ -1,19 +1,17 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
 import { makeUnits, DEFAULT_UNITS, setCurrentUnits } from '../lib/units'
+import { DEFAULT_THEME, findTheme, resolveDark } from '../lib/themes'
 
 const AppContext = createContext(null)
 
-const THEMES = ['ford-racing', 'fordraptorforum', 'raptor-assault']
-
 function applyTheme(theme, dark) {
-  document.documentElement.dataset.theme = theme
-  // FordRaptorForum is always dark
-  const effectiveDark = theme === 'fordraptorforum' ? true : dark
-  if (effectiveDark) {
-    document.documentElement.classList.add('dark')
-  } else {
-    document.documentElement.classList.remove('dark')
-  }
+  const root = document.documentElement
+  root.dataset.theme = theme
+  root.classList.toggle('dark', resolveDark(theme, dark))
+  // The browser toolbar follows the theme (each theme sets --rl-theme-color).
+  const color = getComputedStyle(root).getPropertyValue('--rl-theme-color').trim()
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (color && meta) meta.setAttribute('content', color)
 }
 
 export function AppProvider({ children }) {
@@ -25,7 +23,7 @@ export function AppProvider({ children }) {
 
   const [theme, setThemeState] = useState(() => {
     const saved = localStorage.getItem('theme')
-    return THEMES.includes(saved) ? saved : 'ford-racing'
+    return findTheme(saved) ? saved : DEFAULT_THEME
   })
 
   const [darkMode, setDarkMode] = useState(() => {
@@ -39,15 +37,15 @@ export function AppProvider({ children }) {
   }, [theme, darkMode])
 
   const setTheme = (t) => {
-    if (THEMES.includes(t)) setThemeState(t)
+    if (findTheme(t)) setThemeState(t)
   }
 
   const toggleDark = () => {
-    if (theme === 'fordraptorforum') return // always dark
+    if (findTheme(theme)?.forced) return // this theme is always light or always dark
     setDarkMode(d => !d)
   }
 
-  const effectiveDarkMode = theme === 'fordraptorforum' ? true : darkMode
+  const effectiveDarkMode = resolveDark(theme, darkMode)
 
   // Also re-run after a password change, so the "still on the .env password"
   // banner clears without a reload.

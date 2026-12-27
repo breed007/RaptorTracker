@@ -24,6 +24,17 @@ export default {
           link:         'var(--rl-accent-text)',
           'on-accent':  'var(--rl-on-accent)',
           sidebar:      'var(--rl-sidebar-bg)',
+          // Sidebar text, hover, and borders: white-on-dark in most themes,
+          // dark-on-light in Baja Light.
+          'sidebar-text':          'var(--rl-sidebar-text)',
+          'sidebar-muted':         'var(--rl-sidebar-text-muted)',
+          'sidebar-dim':           'var(--rl-sidebar-text-dim)',
+          'sidebar-hover':         'var(--rl-sidebar-hover-bg)',
+          'sidebar-hover-strong':  'var(--rl-sidebar-hover-strong)',
+          'sidebar-border':        'var(--rl-sidebar-border)',
+          'sidebar-border-strong': 'var(--rl-sidebar-border-strong)',
+          'sidebar-focus':         'var(--rl-sidebar-focus)',
+          'sidebar-active':        'var(--rl-sidebar-active-text)',
         },
         ford: {
           navy:  '#003478',
@@ -34,6 +45,8 @@ export default {
       fontFamily: {
         sans:    ['Inter', 'system-ui', 'sans-serif'],
         display: ['Barlow Condensed', 'system-ui', 'sans-serif'],
+        // Tailwind's default monospace stack unless the theme sets its own.
+        mono:    'var(--rl-font-mono)',
       }
     }
   },

@@ -126,6 +126,16 @@ Discord or Slack webhook, or both.
 
 **Account** changes your password. **Trash** restores or permanently deletes deleted records.
 
+**Themes** are in the sidebar, under **Theme**:
+
+- **Ford Racing** (the default) and **Raptor Assault** come in light and dark; **Dark Mode** in the
+  sidebar switches between them.
+- **FRF Forum** is always dark.
+- **Baja Light** and **Baja Dark** use Google Sans, rounded Material-style cards and buttons, Ford
+  blue for buttons and links, and Raptor orange for highlights and charts.
+
+The theme is saved in the browser, so each phone or computer keeps its own.
+
 ---
 
 ## Moving, selling, and sharing

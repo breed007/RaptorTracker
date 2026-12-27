@@ -86,17 +86,20 @@ export default function Layout({ children }) {
         <header className="lg:hidden flex items-center gap-3 px-4 py-3 bg-raptor-sidebar sticky top-0 z-30">
           <button
             onClick={() => setNavOpen(true)}
-            className="text-white/70 hover:text-white p-1 rounded"
+            className="text-raptor-sidebar-dim hover:text-raptor-sidebar-text p-1 rounded"
             aria-label="Open menu"
           >
             <svg aria-hidden="true" className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <span className="font-display font-bold text-xl text-white tracking-wide">RaptorTracker</span>
+          <span className="wordmark font-display font-bold text-xl text-raptor-sidebar-text tracking-wide">
+            <svg viewBox="0 0 512 512" className="wordmark-bolt" aria-hidden="true"><path d="M288 96 160 288h88l-24 128 128-192h-88z" /></svg>
+            RaptorTracker
+          </span>
           <button
             onClick={() => setPaletteOpen(true)}
-            className="ml-auto text-white/70 hover:text-white p-1 rounded"
+            className="ml-auto text-raptor-sidebar-dim hover:text-raptor-sidebar-text p-1 rounded"
             aria-label="Search"
           >
             <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -128,7 +131,7 @@ export default function Layout({ children }) {
           Hidden on the Quick Add page itself, where it would link to itself. */}
       {location.pathname !== '/quick' && <Link
         to="/quick"
-        className="lg:hidden fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full bg-raptor-accent text-raptor-on-accent shadow-lg flex items-center justify-center active:scale-95 transition-transform"
+        className="quick-add-fab lg:hidden fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full bg-raptor-accent text-raptor-on-accent shadow-lg flex items-center justify-center active:scale-95 transition-transform"
         aria-label="Quick add"
       >
         <svg aria-hidden="true" className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
