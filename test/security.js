@@ -254,6 +254,37 @@ function zipForm(field, filePath, name) {
     eq((await a.req('GET', '/api/auth/me')).status, 200, 'status');
   });
 
+  await check('a restore that fails after the database swap puts everything back', async () => {
+    // The round-trip backup plus one upload whose compressed data is corrupt,
+    // so extraction fails after the live database has already been replaced.
+    const broken = path.join(tmp, 'broken-restore.zip');
+    execFileSync('python3', ['-c', `
+import sys, zipfile, shutil
+src, out = sys.argv[1], sys.argv[2]
+shutil.copy(src, out)
+with zipfile.ZipFile(out, 'a', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('uploads/zz-corrupt.jpg', bytes(range(256)) * 400)
+    info = z.getinfo('uploads/zz-corrupt.jpg')
+with open(out, 'r+b') as f:
+    f.seek(info.header_offset + 26)
+    n, m = int.from_bytes(f.read(2), 'little'), int.from_bytes(f.read(2), 'little')
+    f.seek(info.header_offset + 30 + n + m + 8)
+    f.write(bytes([255]) * 64)
+`, path.join(tmp, 'roundtrip.zip'), broken]);
+
+    await a.req('POST', '/api/mods', { json: { user_vehicle_id: vid, part_name: 'Survives Failed Restore' } });
+    fs.writeFileSync(path.join(UPLOADS, 'survivor.jpg'), 'jpeg bytes that must survive');
+
+    const r = await a.req('POST', '/api/backup/restore', { form: zipForm('backup', broken) });
+    eq(r.status, 500, `status (${JSON.stringify(r.body)})`);
+    truthy(/put back/.test(r.body?.error || ''), `error says the data was put back: ${r.body?.error}`);
+    const mods = (await a.req('GET', `/api/mods?vehicle_id=${vid}`)).body.map(m => m.part_name);
+    truthy(mods.includes('Survives Failed Restore'), 'mod added before the failed restore is still there');
+    eq(fs.readFileSync(path.join(UPLOADS, 'survivor.jpg'), 'utf8'), 'jpeg bytes that must survive', 'upload kept');
+    eq(fs.existsSync(path.join(UPLOADS, 'zz-corrupt.jpg')), false, 'partial upload from the archive left behind');
+    eq(fs.readdirSync(DATA).filter(f => f.startsWith('restore-')).join(','), '', 'temporary restore files left behind');
+  });
+
   // ── Sessions ───────────────────────────────────────────────────────────────
   await check('a session survives a server restart', async () => {
     await stopServer();
