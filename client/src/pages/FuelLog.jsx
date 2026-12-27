@@ -11,6 +11,7 @@ import {
 } from 'chart.js'
 import { Line } from 'react-chartjs-2'
 import { useApp, useUnits } from '../context/AppContext'
+import { useThemeTokens } from '../lib/themeTokens'
 import ConfirmModal from '../components/ConfirmModal'
 import StatsCard from '../components/StatsCard'
 
@@ -87,7 +88,8 @@ function MpgBadge({ dpv, factoryCombinedMpg }) {
 // ── Main Component ───────────────────────────────────────────────────────────
 
 export default function FuelLog() {
-  const { selectedVehicleId, selectedVehicle, darkMode } = useApp()
+  const { selectedVehicleId, selectedVehicle } = useApp()
+  const theme = useThemeTokens()
   const u = useUnits()
   const capVol = u.volLong.charAt(0).toUpperCase() + u.volLong.slice(1)
 
@@ -281,21 +283,18 @@ export default function FuelLog() {
 
   // ── Chart config ───────────────────────────────────────────────────────────
 
-  const accentColor = getComputedStyle(document.documentElement)
-    .getPropertyValue('--rl-accent')
-    .trim() || (darkMode ? '#f97316' : '#ea580c')
 
   const lineChartData = {
     labels: chartData.map(d => fmtOdoShort(d.odometer, u)),
     datasets: [
       {
         data: chartData.map(d => u.economy(d.mpg)),
-        borderColor: accentColor,
-        backgroundColor: accentColor + '28',
+        borderColor: theme.accent,
+        backgroundColor: theme.accentFill,
         borderWidth: 2,
         pointRadius: 3,
         pointHoverRadius: 5,
-        pointBackgroundColor: accentColor,
+        pointBackgroundColor: theme.accent,
         fill: true,
         tension: 0.3,
       },
@@ -316,22 +315,22 @@ export default function FuelLog() {
     scales: {
       x: {
         ticks: {
-          color: darkMode ? '#9ca3af' : '#6b7280',
+          color: theme.tick,
           font: { size: 11 },
           maxRotation: 45,
         },
-        grid: { color: darkMode ? '#ffffff10' : '#00000010' },
+        grid: { color: theme.grid },
       },
       y: {
         // Consumption (L/100 km) falls as economy improves; flip the axis so
         // up still means better.
         reverse: u.lowerIsBetter,
         ticks: {
-          color: darkMode ? '#9ca3af' : '#6b7280',
+          color: theme.tick,
           font: { size: 11 },
           callback: val => `${+Number(val).toFixed(1)} ${u.econ}`,
         },
-        grid: { color: darkMode ? '#ffffff10' : '#00000010' },
+        grid: { color: theme.grid },
       },
     },
   }
