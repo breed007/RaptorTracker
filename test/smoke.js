@@ -71,6 +71,22 @@ try {
 
   // 5) A fresh install must start with an EMPTY garage — the first-run flow
   //    depends on it (we deliberately don't seed a sample vehicle any more).
+  check('every foreign key column is indexed, and the WAL database syncs at NORMAL', () => {
+    const indexed = new Set();
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map(t => t.name);
+    for (const t of tables) {
+      for (const ix of db.prepare(`PRAGMA index_list("${t}")`).all()) {
+        const first = db.prepare(`PRAGMA index_info("${ix.name}")`).all()[0];
+        if (first) indexed.add(`${t}.${first.name}`);
+      }
+    }
+    const missing = tables.flatMap(t => db.prepare(`PRAGMA foreign_key_list("${t}")`).all().map(fk => `${t}.${fk.from}`))
+      .filter(k => !indexed.has(k));
+    if (missing.length) throw new Error(`no index on ${missing.join(', ')}`);
+    if (!indexed.has('mods.user_vehicle_id')) throw new Error('mods.user_vehicle_id not indexed');
+    if (db.pragma('synchronous', { simple: true }) !== 1) throw new Error('synchronous is not NORMAL');
+  });
+
   check('fresh install has no user vehicles', () => {
     const n = db.prepare('SELECT COUNT(*) AS c FROM user_vehicles').get().c;
     if (n !== 0) throw new Error(`expected 0 user_vehicles on a fresh install, found ${n}`);
