@@ -19,10 +19,17 @@ function dirBytes(dir) {
 
 const fileBytes = (p) => { try { return fs.statSync(p).size; } catch (_) { return 0; } };
 
+// A file uploaded in the last day may belong to a record that isn't saved
+// yet: a form with photos attached but not submitted, or an entry queued
+// offline. Cleanup leaves those alone.
+const GRACE_MS = 24 * 60 * 60 * 1000;
+const cleanable = (db) => orphanedFiles(db, UPLOAD_DIR)
+  .filter(o => Date.now() - Date.parse(o.modified) >= GRACE_MS);
+
 // GET /api/storage — where the disk space goes, and what can be reclaimed.
 // Worth knowing on a Raspberry Pi with a 32 GB card.
 router.get('/', (req, res) => {
-  const orphans = orphanedFiles(getDb(), UPLOAD_DIR);
+  const orphans = cleanable(getDb());
   res.json({
     database: fileBytes(DB_PATH) + fileBytes(`${DB_PATH}-wal`),
     uploads: dirBytes(UPLOAD_DIR),
@@ -31,10 +38,11 @@ router.get('/', (req, res) => {
   });
 });
 
-// POST /api/storage/clean — delete files in uploads/ that no record uses.
+// POST /api/storage/clean — delete files in uploads/ that no record uses and
+// that are more than a day old.
 router.post('/clean', (req, res) => {
   const db = getDb();
-  const names = orphanedFiles(db, UPLOAD_DIR).map(o => o.name);
+  const names = cleanable(db).map(o => o.name);
   const removed = removeUnreferenced(db, UPLOAD_DIR, names);
   res.json({ ok: true, removed });
 });

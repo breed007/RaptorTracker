@@ -939,10 +939,31 @@ function truthy(v, what) { if (!v) throw new Error(`${what}: expected a value, g
         truthy(r.body.trashed.count > 5, `records captured: ${r.body.trashed.count}`);
         truthy(fs.existsSync(path.join(process.env.UPLOAD_DIR, copyPhoto)), 'files kept while in the trash');
       });
+      // Backdated past cleanup's one-day grace, so only the trash protects it.
+      { const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000); fs.utimesSync(path.join(process.env.UPLOAD_DIR, copyPhoto), old, old); }
       r = await req('GET', '/api/storage');
       check("a trashed vehicle's files aren't offered for cleanup", () => {
         truthy(!r.body.orphans.files.some(f => f.name === copyPhoto), 'trashed photo not an orphan');
       });
+
+      {
+        const stale = path.join(process.env.UPLOAD_DIR, 'orphan-stale.jpg');
+        const fresh = path.join(process.env.UPLOAD_DIR, 'orphan-fresh.jpg');
+        fs.writeFileSync(stale, 'old unattached photo');
+        fs.writeFileSync(fresh, 'photo picked but not saved yet');
+        const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+        fs.utimesSync(stale, twoDaysAgo, twoDaysAgo);
+        const listed = (await req('GET', '/api/storage')).body.orphans.files.map(f => f.name);
+        r = await req('POST', '/api/storage/clean');
+        check('storage cleanup removes old orphans but never files from the last day', () => {
+          eq(r.status, 200, 'status');
+          truthy(listed.includes('orphan-stale.jpg') && !listed.includes('orphan-fresh.jpg'), `listed: ${listed}`);
+          eq(fs.existsSync(stale), false, 'old orphan removed');
+          eq(fs.existsSync(fresh), true, 'recent upload kept');
+          truthy(fs.existsSync(path.join(process.env.UPLOAD_DIR, copyPhoto)), 'trashed vehicle photo kept');
+        });
+        fs.rmSync(fresh, { force: true });
+      }
 
       r = await req('POST', `/api/trash/${trashId}/restore`);
       check('restoring brings the vehicle back with every record, under the same id', () => {
