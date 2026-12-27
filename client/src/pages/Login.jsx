@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useApp } from '../context/AppContext'
+import useOutbox from '../lib/useOutbox'
 
 // The same bolt mark as the home-screen icon, favicon, and landing page, so
 // the first screen a new owner sees matches the icon they tapped.
@@ -18,6 +19,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const pending = useOutbox().length
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -59,6 +61,11 @@ export default function Login() {
         </div>
 
         <div className="card p-6 shadow-sm w-full">
+          {pending > 0 && (
+            <p role="status" className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+              {pending} {pending === 1 ? 'entry is' : 'entries are'} saved on this phone. Sign in to sync {pending === 1 ? 'it' : 'them'}.
+            </p>
+          )}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="label" htmlFor="login-username">Username</label>

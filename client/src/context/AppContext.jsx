@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react'
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react'
 import { makeUnits, DEFAULT_UNITS, setCurrentUnits } from '../lib/units'
+import { saveBoot, readBoot, clearBoot, reach, NetworkError } from '../lib/bootCache'
 
 const AppContext = createContext(null)
 
@@ -49,21 +50,75 @@ export function AppProvider({ children }) {
 
   const effectiveDarkMode = theme === 'fordraptorforum' ? true : darkMode
 
+  // True while the server can't be reached. The app then runs from the last
+  // good load (bootCache) so Quick Add still works at a pump with no signal.
+  const [offline, setOfflineState] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false)
+  const offlineRef = useRef(offline)
+  const setOffline = (v) => { offlineRef.current = v; setOfflineState(v) }
+
   // Also re-run after a password change, so the "still on the .env password"
   // banner clears without a reload.
   const refreshUser = async () => {
     try {
-      const r = await fetch('/api/auth/me')
-      setUser(r.ok ? await r.json() : null)
-    } catch (_) { /* leave the current user in place */ }
+      const r = await reach('/api/auth/me')
+      const wasOffline = offlineRef.current
+      setOffline(false)
+      if (r.ok) {
+        const me = await r.json()
+        // Same owner as before: keep the object, so pages don't all reload.
+        setUser(prev => (prev && prev.username === me.username && prev.mustChangePassword === me.mustChangePassword ? prev : me))
+        saveBoot('user', me)
+        // Started from the cache: replace it with the server's copy.
+        if (wasOffline) { refreshVehicles(); refreshUnits() }
+      } else {
+        // A real answer that isn't a session (401): sign out, forget the cache.
+        setUser(null)
+        clearBoot()
+      }
+    } catch (e) {
+      if (!(e instanceof NetworkError)) return
+      // No signal. Open as the last signed-in owner rather than the sign-in
+      // page, which couldn't work offline anyway. A 401 later still signs out.
+      setOffline(true)
+      const cached = readBoot('user')
+      if (cached) setUser(prev => prev || cached)
+    }
   }
 
   useEffect(() => {
     refreshUser().finally(() => setAuthLoading(false))
   }, [])
 
+  // Back online: check the session again (the user effect then reloads the
+  // garage and units). Offline: say so straight away.
+  useEffect(() => {
+    const onOnline = () => { refreshUser() }
+    const onOffline = () => setOffline(true)
+    // The phone can say it's online while the server still can't be reached.
+    const onVisible = () => { if (document.visibilityState === 'visible' && offlineRef.current) refreshUser() }
+    document.addEventListener('visibilitychange', onVisible)
+    // A queued entry was refused with 401 on replay: the session expired.
+    const onAuthRequired = () => { clearBoot(['user']); setUser(null) }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    window.addEventListener('raptortracker:auth-required', onAuthRequired)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      window.removeEventListener('raptortracker:auth-required', onAuthRequired)
+    }
+  }, [])
+
   const refreshVehicles = async () => {
-    const data = await fetch('/api/user-vehicles').then(r => r.json()).catch(() => null)
+    let data = null
+    try {
+      const r = await reach('/api/user-vehicles')
+      const body = await r.json().catch(() => null)
+      if (r.ok && Array.isArray(body)) { data = body; saveBoot('vehicles', body) }
+    } catch (_) {
+      data = readBoot('vehicles')
+    }
     if (!data) return []
     setUserVehicles(data)
     setVehiclesLoaded(true)
@@ -80,6 +135,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     if (!user) { setVehiclesLoaded(false); return }
+    saveBoot('user', user) // covers a fresh sign-in, not only a reload
     refreshVehicles()
     refreshUnits()
     refreshUpdate()
@@ -105,11 +161,15 @@ export function AppProvider({ children }) {
 
   // Units of measure and currency, loaded once at sign-in and again after the
   // owner changes them. Every page labels and formats through useUnits().
-  const [rawUnits, setRawUnits] = useState(DEFAULT_UNITS)
+  const [rawUnits, setRawUnits] = useState(() => readBoot('units') || DEFAULT_UNITS)
   const refreshUnits = async () => {
     try {
       const r = await fetch('/api/settings/units')
-      if (r.ok) setRawUnits((await r.json()).units)
+      if (r.ok) {
+        const { units } = await r.json()
+        setRawUnits(units)
+        saveBoot('units', units)
+      }
     } catch (_) { /* keep what we have */ }
   }
   const units = useMemo(() => { const m = makeUnits(rawUnits); setCurrentUnits(m); return m }, [rawUnits])
@@ -122,7 +182,8 @@ export function AppProvider({ children }) {
   const selectedVehicle = userVehicles.find(v => v.id === selectedVehicleId) || null
 
   const logout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' })
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+    clearBoot()
     setUser(null)
     setUserVehicles([])
     setSelectedVehicleId(null)
@@ -130,7 +191,7 @@ export function AppProvider({ children }) {
 
   return (
     <AppContext.Provider value={{
-      user, setUser, authLoading, refreshUser,
+      user, setUser, authLoading, refreshUser, offline,
       units, refreshUnits,
       updateInfo, setUpdateInfo, pageKey,
       userVehicles, setUserVehicles, vehiclesLoaded, refreshVehicles,

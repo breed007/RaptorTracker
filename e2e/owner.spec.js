@@ -39,6 +39,48 @@ test('a fill-up logged from Quick Add shows in the fuel log', async ({ page }) =
   await expectAccessible(page, 'fuel log');
 });
 
+test('a fill-up logged with no signal waits on the phone, then syncs once', async ({ page, context }) => {
+  await signIn(page);
+  await page.goto('/quick');
+  // Let the service worker take control, so the next load can come from its cache.
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Quick Add' })).toBeVisible();
+
+  await context.setOffline(true);
+  // Opening the app with no signal lands in the app, not on the sign-in page.
+  await page.goto('/quick');
+  await expect(page.getByRole('heading', { name: 'Quick Add' })).toBeVisible();
+  await expect(page.getByText('Offline. Showing what this phone last loaded.')).toBeVisible();
+
+  await page.getByLabel(/^Odometer/).fill('41000');
+  await page.getByLabel(/^Gallons/).fill('22.5');
+  await page.getByLabel('$/gal').fill('3.499');
+  await page.getByRole('button', { name: 'Log Fill-up' }).click();
+  await expect(page.getByText('Saved on this phone, will sync.')).toBeVisible();
+  const pending = page.getByRole('region', { name: 'Not synced yet' });
+  await expect(pending.getByText(/Fill-up · 41,000 mi/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /1 entry not synced/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Capture', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Take Photo' })).toBeDisabled();
+  await expectAccessible(page, 'quick add (offline, pending)');
+
+  await context.setOffline(false);
+  // Fire every replay trigger at once; the queue and the server must still add one row.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.getByText(/Synced 1 entry/)).toBeVisible();
+  await expect(pending).toHaveCount(0);
+
+  const [truck] = await (await page.request.get('/api/user-vehicles')).json();
+  const { entries } = await (await page.request.get(`/api/fuel?vehicle_id=${truck.id}`)).json();
+  expect(entries.filter(e => e.odometer === 41000)).toHaveLength(1);
+  await page.goto('/fuel');
+  await expect(page.getByText('41,000 mi').first()).toBeVisible();
+});
+
 test('a new mod on an AUX switch appears on the AUX panel', async ({ page }) => {
   await signIn(page);
   await page.goto('/mods/new');

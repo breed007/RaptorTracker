@@ -1,38 +1,44 @@
-import React from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import React, { Suspense } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AppProvider, useApp } from './context/AppContext'
 import Layout from './components/Layout'
 import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Garage from './pages/Garage'
-import Vehicles from './pages/Vehicles'
-import ModList from './pages/ModList'
-import ModDetail from './pages/ModDetail'
-import AuxPanel from './pages/AuxPanel'
-import Maintenance from './pages/Maintenance'
-import Reports from './pages/Reports'
-import Wishlist from './pages/Wishlist'
-import FuelLog from './pages/FuelLog'
-import Warranty from './pages/Warranty'
-import TCO from './pages/TCO'
-import TireSets from './pages/TireSets'
-import Logbook from './pages/Logbook'
-import Analytics from './pages/Analytics'
-import Welcome from './pages/Welcome'
-import QuickAdd from './pages/QuickAdd'
-import Outings from './pages/Outings'
-import SettingsLayout from './pages/settings/SettingsLayout'
-import GeneralSettings from './pages/settings/GeneralSettings'
-import BackupSettings from './pages/settings/BackupSettings'
-import DataSettings from './pages/settings/DataSettings'
-import NotificationsSettings from './pages/settings/NotificationsSettings'
-import AccountSettings from './pages/settings/AccountSettings'
-import TrashSettings from './pages/settings/TrashSettings'
-import ShareBuild from './pages/ShareBuild'
-import Recalls from './pages/Recalls'
+import { lazyPage, PageLoading, PageBoundary } from './components/PageLoading'
+
+// Each page is its own chunk, so the first load (and Quick Add at the pump)
+// doesn't download every page and the charting library. Sign-in stays in the
+// main bundle so it renders without a second request.
+const Dashboard = lazyPage(() => import('./pages/Dashboard'))
+const Garage = lazyPage(() => import('./pages/Garage'))
+const Vehicles = lazyPage(() => import('./pages/Vehicles'))
+const ModList = lazyPage(() => import('./pages/ModList'))
+const ModDetail = lazyPage(() => import('./pages/ModDetail'))
+const AuxPanel = lazyPage(() => import('./pages/AuxPanel'))
+const Maintenance = lazyPage(() => import('./pages/Maintenance'))
+const Reports = lazyPage(() => import('./pages/Reports'))
+const Wishlist = lazyPage(() => import('./pages/Wishlist'))
+const FuelLog = lazyPage(() => import('./pages/FuelLog'))
+const Warranty = lazyPage(() => import('./pages/Warranty'))
+const TCO = lazyPage(() => import('./pages/TCO'))
+const TireSets = lazyPage(() => import('./pages/TireSets'))
+const Logbook = lazyPage(() => import('./pages/Logbook'))
+const Analytics = lazyPage(() => import('./pages/Analytics'))
+const Welcome = lazyPage(() => import('./pages/Welcome'))
+const QuickAdd = lazyPage(() => import('./pages/QuickAdd'))
+const Outings = lazyPage(() => import('./pages/Outings'))
+const SettingsLayout = lazyPage(() => import('./pages/settings/SettingsLayout'))
+const GeneralSettings = lazyPage(() => import('./pages/settings/GeneralSettings'))
+const BackupSettings = lazyPage(() => import('./pages/settings/BackupSettings'))
+const DataSettings = lazyPage(() => import('./pages/settings/DataSettings'))
+const NotificationsSettings = lazyPage(() => import('./pages/settings/NotificationsSettings'))
+const AccountSettings = lazyPage(() => import('./pages/settings/AccountSettings'))
+const TrashSettings = lazyPage(() => import('./pages/settings/TrashSettings'))
+const ShareBuild = lazyPage(() => import('./pages/ShareBuild'))
+const Recalls = lazyPage(() => import('./pages/Recalls'))
 
 function AppRoutes() {
   const { user, authLoading, userVehicles, vehiclesLoaded, pageKey } = useApp()
+  const location = useLocation()
 
   if (authLoading) {
     return (
@@ -48,10 +54,15 @@ function AppRoutes() {
 
   // First run: an empty garage means a brand-new install — walk the owner
   // through adding their truck rather than dropping them into empty pages.
-  if (vehiclesLoaded && userVehicles.length === 0) return <Welcome />
+  if (vehiclesLoaded && userVehicles.length === 0) {
+    return <Suspense fallback={<PageLoading className="min-h-screen bg-raptor-base" />}><Welcome /></Suspense>
+  }
 
   return (
     <Layout>
+      {/* Inside Layout, so the sidebar and header stay put while a page loads. */}
+      <PageBoundary path={location.pathname}>
+      <Suspense fallback={<PageLoading />}>
       <Routes key={pageKey}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/garage" element={<Garage />} />
@@ -87,6 +98,8 @@ function AppRoutes() {
         <Route path="/export" element={<Navigate to="/reports" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
+      </PageBoundary>
     </Layout>
   )
 }

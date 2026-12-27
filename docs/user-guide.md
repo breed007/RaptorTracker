@@ -48,6 +48,23 @@ RaptorTracker installs on a phone's home screen like an app (in Safari, **Share 
 Screen**; in Chrome, **Install app**). The **+** button opens Quick Add, which logs a fill-up, an
 odometer reading, a service, or a photo of a receipt in a few taps.
 
+### Logging without a signal
+
+Quick Add still works when the phone can't reach your server, say at a pump with one bar or on a
+trail. Fill-ups, odometer readings, and services are saved on the phone and sent once the server
+answers again, as soon as the signal returns or you come back to the app.
+A count of entries not yet synced shows at the top of every page, and Quick Add lists each one
+with **Retry** and **Discard**. If the server turns an entry down, the reason shows next to it.
+
+- Sending an entry twice never creates two records.
+- Photos need a connection. Log the entry now and attach the receipt later.
+- If your session has expired (sessions last 7 days), the app asks you to sign in, then sends what
+  it was holding.
+- Opening the app with no signal needs HTTPS (the installer's nginx setup or your own proxy).
+  Over plain HTTP, an app that's already open still saves entries, but it can't start offline.
+- **iPhone:** iOS can clear a web app's storage when the phone is low on space, and it doesn't
+  sync in the background. Open RaptorTracker once you have a signal so the entries go out soon.
+
 ### Fuel and economy
 
 Log fill-ups on the **Fuel Log** page or with Quick Add. Turn off **Full tank** for a partial

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { currentUnits } from '../lib/units'
 import StatsCard from '../components/StatsCard'
-import SpendChart from '../components/SpendChart'
+// Lazy, so chart.js isn't part of the Dashboard's first paint.
+const SpendChart = lazy(() => import('../components/SpendChart'))
 import StatusBadge from '../components/StatusBadge'
 import { internalPath } from '../lib/links'
 import { formatDue, monthYear } from '../lib/dates'
@@ -271,7 +272,9 @@ export default function Dashboard() {
       {/* ── Spend chart ── */}
       <div className="card p-5">
         <div className="section-title mb-4">Spend by Category</div>
-        <SpendChart data={overview.spendByCategory} />
+        <Suspense fallback={<div className="h-32" aria-hidden="true" />}>
+          <SpendChart data={overview.spendByCategory} />
+        </Suspense>
       </div>
 
       {/* ── Recent activity ── */}
